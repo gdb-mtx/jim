@@ -55,6 +55,17 @@ def test_live_calendar_matches_scorecard_bounds():
     ]
 
 
+def test_scorecard_bounds_stop_at_the_last_common_date():
+    """An evening run before the day's snapshot lands scores through yesterday,
+    not live-through-yesterday against SPY-through-today (2026-11-04)."""
+    from data.trading_dates import NYSE_HOLIDAYS
+    from scripts.live_scorecard import cycle_bounds
+
+    cal = pd.bdate_range("2026-04-21", "2026-11-04", freq="C", holidays=NYSE_HOLIDAYS)
+    got = [d.strftime("%Y-%m-%d") for d in cycle_bounds(cal, pd.Timestamp("2026-11-03"))]
+    assert got == ["2026-09-21", "2026-10-20", "2026-11-03"]
+
+
 def test_runner_refuses_a_stale_ranking(monkeypatch):
     """require_signal_asof blocks execution when the book's as-of date differs."""
     from types import SimpleNamespace

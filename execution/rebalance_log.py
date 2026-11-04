@@ -140,3 +140,20 @@ def get_recent_rebalances(limit: int = 50, account: int | None = None) -> list[d
 
     # Return newest first
     return entries[-limit:][::-1]
+
+
+def last_rebalance_after(account: int, grid: str) -> str | None:
+    """Timestamp of the account's newest journal entry if it is dated (ET)
+    after the grid bar, else None — "has this cycle's rebalance happened?"
+    Manual, filter-monitor and scheduled entries all count. Shared by the
+    scheduler's due-check and the Ops pre-flight row."""
+    import pandas as pd
+
+    from data.trading_dates import ET
+
+    for r in get_recent_rebalances(limit=300):
+        if r.get("account") != account:
+            continue
+        ts = pd.Timestamp(r["timestamp"]).tz_convert(ET)
+        return r["timestamp"] if ts.date() > pd.Timestamp(grid).date() else None
+    return None

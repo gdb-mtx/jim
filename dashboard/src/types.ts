@@ -321,7 +321,12 @@ export interface OpsSchedulerJob {
     checked_at: string;
     status: "ok" | "fail";
     checks: { name: string; ok: boolean; detail: string }[];
+    manual?: boolean;  // `--preflight` by hand (2026-11-04)
   } | null;
+  // true while the stored verdict speaks for the coming rebalance: taken in
+  // its pre-flight window and that rebalance hasn't traded yet
+  preflight_current?: boolean;
+  preflight_next?: { target: string; opens: string } | null;
   health?: "ok" | "stale_heartbeat" | "scheduler_error" | "preflight_failed";
 }
 

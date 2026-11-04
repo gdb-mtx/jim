@@ -18,7 +18,9 @@ the one-time banked yfinance segment in data/banked/ (scripts/bank_pre2016.py)
 spliced by `splice_banked`.
 
 What still applies: during the session the latest bar is the forming
-day — callers drop it with `drop_unsettled_equity_rows` before caching.
+day. `get_equity_closes` drops it (`drop_unsettled_equity_rows`), so no
+caller ever sees a midday price as a close. Until 2026-11-04 only the
+cache writers dropped it, and the macro composite voted on midday bars.
 """
 
 import logging
@@ -78,9 +80,12 @@ def get_equity_closes(
     symbols: Iterable[str], start: str = ALPACA_EQUITY_FLOOR, end: str | None = None
 ) -> pd.DataFrame:
     """Daily adjusted closes, yfinance-shaped: tz-naive ET DatetimeIndex, one
-    column per symbol in yfinance form (BRK-B). Symbols Alpaca has no bars
-    for are dropped (logged); fewer than 95% returned raises — a thin panel
-    must never become the shared cache (2026-04-26 lesson)."""
+    column per symbol in yfinance form (BRK-B), settled sessions only (today
+    appears once the session has closed). Symbols Alpaca has no bars for are
+    dropped (logged); fewer than 95% returned raises — a thin panel must
+    never become the shared cache (2026-04-26 lesson)."""
+    from data.trading_dates import drop_unsettled_equity_rows
+
     symbols = list(symbols)
     series: dict[str, pd.Series] = {}
     missing: list[str] = []
@@ -102,7 +107,7 @@ def get_equity_closes(
         )
     df = pd.DataFrame(series).sort_index()
     df.index.name = "Date"
-    return df
+    return drop_unsettled_equity_rows(df)
 
 
 def splice_banked(banked: pd.DataFrame, fresh: pd.DataFrame, overlap_end: str) -> pd.DataFrame:

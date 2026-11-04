@@ -6,6 +6,22 @@ from data.alpaca_equity_bars import splice_banked
 from data.cboe import _parse_cboe_csv
 
 
+def test_get_equity_closes_drops_the_forming_session(monkeypatch):
+    """Midday, today's bar is a forming price, not a close. On 2026-11-04 the
+    macro composite voted on it and alerted 4→3→4 within four hours."""
+    import data.alpaca_equity_bars as aeb
+    import data.trading_dates as td
+
+    idx = pd.to_datetime(["2026-11-03", "2026-11-04"])
+    monkeypatch.setattr(aeb, "_fetch_symbol", lambda sym, start, end: pd.Series([1.0, 2.0], index=idx, name=sym))
+    monkeypatch.setattr(aeb, "_THROTTLE_S", 0)
+    monkeypatch.setattr(td, "today_et", lambda: "2026-11-04")
+    monkeypatch.setattr(td, "equity_session_closed_today", lambda: False)
+    assert aeb.get_equity_closes(["SPY"]).index[-1] == pd.Timestamp("2026-11-03")
+    monkeypatch.setattr(td, "equity_session_closed_today", lambda: True)
+    assert aeb.get_equity_closes(["SPY"]).index[-1] == pd.Timestamp("2026-11-04")
+
+
 def test_splice_rescales_banked_to_fresh_level():
     idx_b = pd.bdate_range("2015-10-01", "2016-03-31")
     banked = pd.DataFrame({"AAA": 50.0, "BBB": 20.0}, index=idx_b)

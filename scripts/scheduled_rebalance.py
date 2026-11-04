@@ -54,6 +54,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from data.trading_dates import ET, live_rebalance_dates, next_live_rebalance_date, previous_session, today_et  # noqa: E402
 from execution.alpaca_broker import ACCOUNT_INFO, AlpacaBroker, active_accounts  # noqa: E402
 from execution.notifications import notify_macos  # noqa: E402
+from execution.rebalance_log import last_rebalance_after  # noqa: E402
 from execution.rebalance_runner import rebalance_account  # noqa: E402
 from execution import scheduler_state as hb  # noqa: E402
 
@@ -81,18 +82,6 @@ def expected_rebalance(today: str) -> tuple[str, str] | None:
     if (pd.Timestamp(today) - pd.Timestamp(d)).days > CATCHUP_DAYS:
         return None
     return d, previous_session(d)
-
-
-def last_rebalance_after(account: int, grid: str) -> str | None:
-    """Timestamp of the newest journal entry for `account` dated after the grid bar, else None."""
-    from execution.rebalance_log import get_recent_rebalances
-
-    for r in get_recent_rebalances(limit=300):
-        if r.get("account") != account:
-            continue
-        ts = pd.Timestamp(r["timestamp"]).tz_convert(ET)
-        return r["timestamp"] if ts.date() > pd.Timestamp(grid).date() else None
-    return None
 
 
 def is_due(account: int, today: str) -> tuple[bool, str]:
@@ -209,9 +198,7 @@ def warm_caches_after_close(decision: dict) -> None:
 
 def maybe_preflight(today: str, force: bool = False) -> None:
     """On the two sessions before a rebalance (or on demand), check the chain and notify on a new verdict."""
-    target = hb.upcoming_rebalance(today)
-    if target == today and last_rebalance_after(1, previous_session(today)):
-        target = None  # today's rebalance already happened — nothing left to pre-flight
+    target = hb.preflight_target(today)
     if target is None:
         if not force:
             return
@@ -231,7 +218,7 @@ def maybe_preflight(today: str, force: bool = False) -> None:
     if hb.should_notify(prev, target, status):
         notify_macos("Jim Pre-flight" + (" — ATTENTION" if failed else " OK"), line[:220])
         notified = status
-    hb.write_preflight(target, grid, checks, present, notified)
+    hb.write_preflight(target, grid, checks, present, notified, manual=force)
 
 
 def main() -> int:

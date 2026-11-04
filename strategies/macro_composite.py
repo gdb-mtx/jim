@@ -99,8 +99,10 @@ def compute_macro_composite(
 def compute_live_macro_state() -> dict:
     """Today's composite votes for the filter monitor (alert-only surface).
 
-    Self-contained data pull: five ETFs + VIX pair from yfinance, breadth
-    from the cached S&P 500 panel. Returns a flat dict of floats for
+    Self-contained data pull: five ETFs from Alpaca SIP (settled sessions
+    only, so a midday fire votes on yesterday's close — the same data point
+    the evaluation used), the VIX pair from CBOE, breadth from the cached
+    S&P 500 panel. Returns a flat dict of floats for
     filter_state.json. Raises on data failure — the caller treats macro
     fields as optional and must not let this block the SPY filter.
 
@@ -114,9 +116,10 @@ def compute_live_macro_state() -> dict:
     from data.alpaca_equity_bars import get_equity_closes
     from data.cboe import fetch_cboe_index
     from data.sp500 import download_sp500_prices
+    from data.trading_dates import today_et
 
     # Alpaca SIP + CBOE (2026-10-20; was one yfinance call per cron fire).
-    two_years_ago = (pd.Timestamp.today() - pd.DateOffset(years=2)).strftime("%Y-%m-%d")
+    two_years_ago = (pd.Timestamp(today_et()) - pd.DateOffset(years=2)).strftime("%Y-%m-%d")
     px = get_equity_closes(["HYG", "IEF", "UUP", "XLU", "SPY"], start=two_years_ago)
     vix9d = fetch_cboe_index("VIX9D").loc[two_years_ago:]
     vix3m = fetch_cboe_index("VIX3M").loc[two_years_ago:]

@@ -271,6 +271,43 @@ Still open (none block paper or real-money operation):
   for crypto) silently drops sub-1-share positions; backtest assumes
   fractional. Cumulative impact <0.1% CAGR.
 
+## 2026-11-04 — Review fix pack: tail-leg sizing, midday bars, scorecard window, pre-flight currency
+
+Five bugs from the 11-04 state review. None touches A1's trading path
+(measurement window 09-21→11-18).
+
+- **Tail-leg pilot sized on retired A2's cash.** `_book_equity()` still
+  summed A1+A2. A2 has held ~$94K of cash since its 09-25 liquidation, so
+  a trigger would have bought ~$9.6K of VIXY (9.8% of the live book)
+  instead of 5%, with the 6% cap scaling along. It now sums
+  `active_accounts()` ($4.9K on 11-04). It never fired; ratio 1.03 vs 1.10.
+- **Macro composite voted on midday bars.** `get_equity_closes` returned
+  today's forming bar, and only the cache writers dropped it. On 11-04
+  the 12:00 ET fire read defense (XLU/SPY 0.13% above its SMA) as calm,
+  alerting "4→3 easing" and then "3→4 building" at 16:00. The primitive
+  now drops unsettled rows for every caller. That is the class fix: the
+  scorecard's SPY pull had the same exposure intraday.
+- **Scorecard scored mismatched windows on weekday evenings.** The day's
+  snapshot lands at the ~20:00 filter fire, so an earlier run compared
+  live through yesterday with signal/SPY through today. A manual 11-04
+  run read cycle-2 drag +1.92%; the true figure is +0.25%. Cycles now end
+  at the last date all three series hold, printed in the header.
+- **Pre-flight verdicts outlived their window.** 10-20's manual
+  `--preflight` for 11-18 showed on Ops as "all checks OK (15d ago)". It
+  had also used up the first-verdict notification, so the scheduler's OK
+  on 11-14 would have been silent. A FAIL for an already-traded rebalance
+  would have kept Ops amber for a month. Manual runs are now stored
+  `manual` and never silence the scheduler. `preflight_is_current` (taken
+  inside the target's window, not yet traded) gates both the colour and
+  the amber health; otherwise Ops says when the window opens. The window
+  has one definition (`preflight_window_start`, Saturday for a Wednesday
+  rebalance). `last_rebalance_after` moved to `execution/rebalance_log.py`
+  so the scheduler and Ops share it.
+- **Cosmetic.** After the close, data-freshness skipped the last row of
+  equity caches (crypto-era forming-bar logic, but equity caches are
+  settled-only), so S&P read 11-03 while holding 11-04. The Ops "next run"
+  for the rebalance said 15:10 ET; the first fire that can trade is 14:50.
+
 ## 2026-10-21 — A1 overlay research: sign-aware scaling rejected, idle cash priced
 
 `scripts/a1_overlay_research.py` (no look-ahead; reproduces the production

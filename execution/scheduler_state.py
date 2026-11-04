@@ -13,6 +13,9 @@ trades. These files make the scheduler's *decisions* visible:
   on the grid bar, broker reachable, crontab entry) and records the
   verdict; a change of verdict notifies. The day-before check is the one
   that catches the recurring classes while there is still time to fix.
+  A stored verdict is current only inside its target's window and until
+  that rebalance trades (`preflight_is_current`). `--preflight` runs are
+  marked manual and never silence the scheduler's first notification.
 """
 
 import json
@@ -66,16 +69,56 @@ def read_heartbeat() -> dict | None:
 
 
 # ---------------------------------------------------------------- pre-flight
+def preflight_window_start(target: str, lookahead: int = PREFLIGHT_LOOKAHEAD_SESSIONS) -> str:
+    """First calendar day the automatic pre-flight runs for `target`: the day
+    after the session `lookahead + 1` sessions before it. For a Wednesday
+    rebalance that is the Saturday before — weekend fires count."""
+    import pandas as pd
+    from data.trading_dates import NYSE_HOLIDAYS
+
+    sessions = pd.bdate_range(end=target, periods=lookahead + 2, freq="C", holidays=NYSE_HOLIDAYS)
+    return (sessions[0] + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+
+
 def upcoming_rebalance(today: str, lookahead: int = PREFLIGHT_LOOKAHEAD_SESSIONS) -> str | None:
     """Next live rebalance date if it is today or within `lookahead` sessions."""
-    import pandas as pd
-    from data.trading_dates import NYSE_HOLIDAYS, next_live_rebalance_date, live_rebalance_dates
+    from data.trading_dates import next_live_rebalance_date, live_rebalance_dates
 
     if today in live_rebalance_dates(today):
         return today
     nxt = next_live_rebalance_date(today)
-    sessions = pd.bdate_range(today, nxt, freq="C", holidays=NYSE_HOLIDAYS)
-    return nxt if len(sessions) - 1 <= lookahead else None
+    return nxt if today >= preflight_window_start(nxt, lookahead) else None
+
+
+def preflight_target(today: str) -> str | None:
+    """The rebalance the scheduler pre-flights today, if any — never one that
+    has already traded."""
+    from data.trading_dates import previous_session
+    from execution.rebalance_log import last_rebalance_after
+
+    target = upcoming_rebalance(today)
+    if target == today and last_rebalance_after(1, previous_session(today)):
+        return None
+    return target
+
+
+def preflight_is_current(pf: dict | None, today: str) -> bool:
+    """Does a stored verdict speak for the coming rebalance? Only when it was
+    taken inside that target's window and the rebalance hasn't traded yet.
+    An early manual run (10-20's for 11-18) or last cycle's verdict is
+    history: it must not read as current, nor keep Ops amber for a month."""
+    from data.trading_dates import utc_ts_to_et_date
+    from execution.rebalance_log import last_rebalance_after
+
+    if not pf or pf.get("target", "") < today:
+        return False
+    try:
+        checked = utc_ts_to_et_date(datetime.fromisoformat(pf["checked_at"]).timestamp())
+    except (KeyError, ValueError):
+        return False
+    if checked < preflight_window_start(pf["target"]):
+        return False
+    return pf["target"] > today or last_rebalance_after(1, pf["grid"]) is None
 
 
 def crontab_has(marker: str) -> bool:
@@ -92,8 +135,10 @@ def evaluate(checks: list[dict]) -> str:
 
 
 def should_notify(previous: dict | None, target: str, status: str) -> bool:
-    """Notify on the first verdict for a target and on every change after."""
-    if previous is None or previous.get("target") != target:
+    """Notify on the first scheduled verdict for a target and on every change
+    after. A manual run's verdict doesn't count as the first: 10-20's manual
+    run for 11-18 would otherwise have kept the scheduler's OK silent."""
+    if previous is None or previous.get("target") != target or previous.get("manual"):
         return True
     return previous.get("notified_status") != status
 
@@ -112,10 +157,12 @@ def recheck_due(previous: dict | None, target: str, grid_bar_present: bool) -> b
     return age > PREFLIGHT_RECHECK_S
 
 
-def write_preflight(target: str, grid: str, checks: list[dict], grid_bar_present: bool, notified_status: str | None) -> dict:
+def write_preflight(target: str, grid: str, checks: list[dict], grid_bar_present: bool,
+                    notified_status: str | None, manual: bool = False) -> dict:
     state = {
         "target": target, "grid": grid, "checked_at": _now(), "status": evaluate(checks),
         "checks": checks, "grid_bar_present": grid_bar_present, "notified_status": notified_status,
+        "manual": manual,
     }
     _write(PREFLIGHT_PATH, state)
     return state

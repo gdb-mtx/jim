@@ -59,23 +59,32 @@ def window_return(series: pd.Series, t0: pd.Timestamp, t1: pd.Timestamp) -> floa
     return float(s.iloc[-1] / s.iloc[0] - 1)
 
 
+def cycle_bounds(cal: pd.DatetimeIndex, end: pd.Timestamp) -> list[pd.Timestamp]:
+    """Every CYCLE_DAYS sessions from the anchor, from the live clock up to
+    `end` — the last date every scored series holds. The day's snapshot
+    lands at the first filter-cron fire after the close (~20:00 local); an
+    evening run before that used to score live through yesterday against
+    signal and SPY through today (2026-11-04)."""
+    cal = cal[(cal >= GRID_START) & (cal <= end)]
+    bounds = [b for b in cal[::CYCLE_DAYS] if b >= CLEAN_START]
+    if bounds and bounds[-1] < cal[-1]:
+        bounds.append(cal[-1])
+    return bounds
+
+
 def main(notify: bool = False):
     summaries = []
     from data.alpaca_equity_bars import get_equity_closes
     spy = get_equity_closes(["SPY"], start="2026-04-10")["SPY"]
 
-    # cycle boundaries: every 21 trading days from the anchor, on SPY's calendar
-    cal = spy.index[spy.index >= GRID_START]
-    bounds = [b for b in cal[::CYCLE_DAYS] if b >= CLEAN_START]
-    if bounds[-1] < cal[-1]:
-        bounds.append(cal[-1])
-
     for acct, strat in ACCOUNTS.items():
         live = load_live(acct)
         _, sig_r = run_portfolio(strat, start="2023-01-01")
         signal = (1 + sig_r.fillna(0)).cumprod()
+        end = min(live.index[-1], signal.index[-1], spy.index[-1])
+        bounds = cycle_bounds(spy.index, end)
 
-        print(f"\n=== A{acct} ({strat}) — cycles since {CLEAN_START.date()} ===")
+        print(f"\n=== A{acct} ({strat}) — cycles since {CLEAN_START.date()}, through {end.date()} ===")
         print(f"{'cycle':22s} {'live':>8s} {'signal':>8s} {'drag':>7s} {'SPY':>8s} {'alpha':>7s}")
         tot = {"live": 1.0, "sig": 1.0, "spy": 1.0}
         for a, b in zip(bounds, bounds[1:]):

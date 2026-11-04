@@ -376,7 +376,9 @@ automations that ask for a human decision.
 crash posture; historically long-vol pays ~+14%/day on SPY's worst days).
 **Paper pilot is LIVE (2026-07-18, George-approved):** the runbook trade
 now executes automatically in the idle A3 paper account — entry buys VIXY
-at 5% of A1+A2 book equity, exit liquidates, both driven by the signal
+at 5% of live-book equity (the active accounts — A1 since A2 retired;
+until 2026-11-04 it still counted A2's idle cash, i.e. ~10%), exit
+liquidates, both driven by the signal
 transition in the filter cron. Guards (A3-only, VIXY-only, 6% cap, no
 pyramiding) and state in `execution/tail_leg.py`; trade history in
 `data/tail_leg_log.jsonl`. Off-hours fires queue market orders to next
@@ -466,7 +468,13 @@ scheduled-rebalance row (`execution/scheduler_state.py`):
   session, the ranking pipeline runs and (once the grid bar is settled)
   is dated exactly on it, broker reachable, crontab entry present. A new
   verdict notifies once ("Jim Pre-flight OK" / "— ATTENTION"); repeats
-  don't. Manual: `uv run python3 scripts/scheduled_rebalance.py --preflight`.
+  don't. The window opens the day after the third session before the
+  rebalance, so a Wednesday rebalance is checked from the Saturday.
+  Manual: `uv run python3 scripts/scheduled_rebalance.py --preflight` —
+  stored as `manual`, and it never silences the scheduler's own first
+  notification. Ops shows a verdict as current only while it was taken
+  inside the target's window and that rebalance hasn't traded. Otherwise
+  the row reads "pre-flight for <date> runs from <day> · last: …", muted.
 
 The eve-of check is the one that catches the recurring classes (stale
 cache, expired gate, lost crontab) while there is still a day to fix them.

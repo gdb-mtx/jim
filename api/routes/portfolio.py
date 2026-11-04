@@ -509,17 +509,18 @@ async def data_freshness():
         age_h = (now - p.stat().st_mtime) / 3600
         mtime_stale = age_h > f["threshold_h"]
 
-        # Content check: read the parquet and look at the latest bar date.
-        # Drop today's partial bar from consideration (consistent with the
-        # C9 fix in CryptoMomentum.generate_signals) — we want to know
-        # whether the latest *settled* bar is recent.
+        # Content check: read the parquet and look at the latest *settled* bar.
+        # Crypto caches can hold today's forming UTC-day bar (C9), so it is
+        # skipped. Equity caches are settled-only since 2026-09-25 — their
+        # last row is the latest settled bar, and skipping it made every
+        # post-close read report yesterday (2026-11-04).
         content_stale = False
         latest_bar: Optional[str] = None
         try:
             df = await asyncio.to_thread(pd.read_parquet, p)
             if len(df) > 0:
                 latest_ts = pd.Timestamp(df.index[-1])
-                if latest_ts >= today_utc and len(df) > 1:
+                if f["asset_class"] == "crypto" and latest_ts >= today_utc and len(df) > 1:
                     latest_ts = pd.Timestamp(df.index[-2])
                 latest_bar = latest_ts.strftime("%Y-%m-%d")
                 if f["asset_class"] == "crypto":

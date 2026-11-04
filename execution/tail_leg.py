@@ -3,7 +3,8 @@
 Converts the tail-insurance question from backtest argument to live track
 record at $0 cost: when the VIX9D/VIX3M tail signal flips ON (>= 1.10),
 buy VIXY in the idle A3 paper account, sized at PILOT_FRACTION of the
-live book (A1+A2 equity); flip OFF -> liquidate. Driven by
+live book (equity of the active accounts — A1 since A2 retired 09-25);
+flip OFF -> liquidate. Driven by
 scripts/filter_check.py's tail-signal transition handler.
 
 This is a PILOT, not a live strategy: A3 stays "retired" for the
@@ -34,7 +35,7 @@ STATE_PATH = Path(__file__).resolve().parent.parent / "data" / "risk_state" / "t
 LOG_PATH = Path(__file__).resolve().parent.parent / "data" / "tail_leg_log.jsonl"
 PILOT_ACCOUNT = 3
 SYMBOL = "VIXY"
-PILOT_FRACTION = 0.05  # of A1+A2 combined equity
+PILOT_FRACTION = 0.05  # of live-book equity (active accounts)
 MAX_FRACTION = 0.06    # hard cap, belt over the fraction above
 
 
@@ -57,12 +58,11 @@ def _append_log(row: dict) -> None:
 
 
 def _book_equity() -> float:
-    from execution.alpaca_broker import AlpacaBroker
+    """Equity of the live book. Until 2026-11-04 this summed A1+A2; retired
+    A2 still holds ~$94K of cash, which would have doubled the pilot."""
+    from execution.alpaca_broker import AlpacaBroker, active_accounts
 
-    total = 0.0
-    for acct in (1, 2):
-        total += float(AlpacaBroker(account=acct).api.get_account().equity)
-    return total
+    return sum(float(AlpacaBroker(account=a).api.get_account().equity) for a in active_accounts())
 
 
 def enter_tail_leg(vix_ratio: float, dry_run: bool = False) -> dict:

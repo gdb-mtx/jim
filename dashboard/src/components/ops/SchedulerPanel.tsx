@@ -34,6 +34,17 @@ function formatRelativePast(iso: string | null): string {
   return `${days}d ago`;
 }
 
+function formatDay(isoDate: string): string {
+  // Noon local avoids a date-only ISO string shifting a day across timezones.
+  const d = new Date(`${isoDate}T12:00:00`);
+  if (isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+function preflightChecksTitle(pf: NonNullable<OpsSchedulerJob["preflight"]>): string {
+  return pf.checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.name}: ${c.detail}`).join("\n");
+}
+
 function toneForRebalanceJob(job: OpsSchedulerJob): StatusTone {
   if (job.health === "stale_heartbeat" || job.health === "scheduler_error") return "red";
   if (job.health === "preflight_failed") return "amber";
@@ -200,15 +211,27 @@ export default memo(function SchedulerPanel() {
                                   : `heartbeat ${formatRelativePast(job.heartbeat.fired_at)}${job.heartbeat.stale ? " — STALE, cron is not running the script" : ` · ${job.heartbeat.decision.replace(/_/g, " ")}`}${job.heartbeat.next_rebalance ? ` · next ${job.heartbeat.next_rebalance}` : ""}`}
                               </div>
                             )}
-                            {job.preflight && (
+                            {job.preflight && job.preflight_current !== false ? (
                               <div
                                 className={`text-xs ${job.preflight.status === "ok" ? "text-[#00d4aa]" : "text-[#ffc04d]"}`}
-                                title={job.preflight.checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.name}: ${c.detail}`).join("\n")}
+                                title={preflightChecksTitle(job.preflight)}
                               >
                                 pre-flight {job.preflight.target}: {job.preflight.status === "ok" ? "all checks OK" : `${job.preflight.checks.filter((c) => !c.ok).map((c) => c.name).join(", ")} FAILED`}
-                                {" "}({formatRelativePast(job.preflight.checked_at)})
+                                {" "}({formatRelativePast(job.preflight.checked_at)}{job.preflight.manual ? ", manual" : ""})
                               </div>
-                            )}
+                            ) : job.preflight_next ? (
+                              // No verdict speaks for the coming rebalance yet:
+                              // say when the automatic checks start, and keep the
+                              // last verdict as muted history.
+                              <div
+                                className="text-xs text-[#8888a0]"
+                                title={job.preflight ? `Last pre-flight (${job.preflight.target}):\n${preflightChecksTitle(job.preflight)}` : undefined}
+                              >
+                                pre-flight for {job.preflight_next.target} runs from {formatDay(job.preflight_next.opens)}
+                                {job.preflight &&
+                                  ` · last: ${job.preflight.target} ${job.preflight.status === "ok" ? "all OK" : "FAILED"} (${formatRelativePast(job.preflight.checked_at)}${job.preflight.manual ? ", manual" : ""})`}
+                              </div>
+                            ) : null}
                           </td>
                           <td className="py-2 pr-3 text-[#c0c0d0]">
                             {formatRelativePast(job.last_finished ?? job.last_started)}

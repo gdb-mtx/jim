@@ -123,9 +123,11 @@ LAUNCHD_REBALANCE_JOBS: list[tuple[str, str, str, str, tuple]] = [
     # (plist_label, job_id, name, journal_source_tag, schedule)
     # A4's daily job left 2026-07-18 with its retirement. Since 2026-09-09 the
     # A1 rebalance (every 21 trading days) is cron-fired (scripts/scheduled_rebalance.py,
-    # hourly --if-due); last run comes from journal entries tagged "scheduled".
+    # every 10 min --if-due); last run comes from journal entries tagged "scheduled".
+    # 14:50 ET = the first 10-minute fire inside TRADE_WINDOW_MIN (75 min before a
+    # 16:00 close; an early-close day trades ~3h sooner).
     ("cron_scheduled_rebalance", "scheduled_rebalance", "A1 rebalance — every 21 trading days (~1 month)",
-     "scheduled_rebalance", ("next_live_rebalance", 15, 10)),
+     "scheduled_rebalance", ("next_live_rebalance", 14, 50)),
 ]
 
 
@@ -243,14 +245,20 @@ async def get_scheduler():
                 else:
                     last_status = "success"
                 error = execute_error
+            from data.trading_dates import next_live_rebalance_date, today_et
             from execution import scheduler_state
             heartbeat = scheduler_state.read_heartbeat()
             preflight = scheduler_state.read_preflight()
+            today = today_et()
+            # Only a verdict for the coming rebalance, taken in its window,
+            # speaks for it; an early manual run or last cycle's is history.
+            preflight_current = scheduler_state.preflight_is_current(preflight, today)
+            next_target = scheduler_state.preflight_target(today) or next_live_rebalance_date(today)
             if heartbeat is None or heartbeat.get("stale"):
                 health = "stale_heartbeat"
             elif heartbeat.get("decision") in ("error", "blocked"):
                 health = "scheduler_error"
-            elif preflight and preflight.get("status") == "fail":
+            elif preflight_current and preflight.get("status") == "fail":
                 health = "preflight_failed"
             else:
                 health = "ok"
@@ -266,6 +274,11 @@ async def get_scheduler():
                 # 2026-10-20: the scheduler's decisions, not just its trades
                 "heartbeat": heartbeat,
                 "preflight": preflight,
+                "preflight_current": preflight_current,
+                "preflight_next": {
+                    "target": next_target,
+                    "opens": scheduler_state.preflight_window_start(next_target),
+                },
                 "health": health,
             })
 
