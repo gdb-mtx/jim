@@ -88,8 +88,9 @@ export interface Position {
 export interface Order {
   order_id: string;
   symbol: string;
-  qty: string;
-  filled_qty: string;
+  qty: string | null;          // null for dollar (notional) orders until filled
+  notional?: number | null;
+  filled_qty: string;          // a string from Alpaca: "0" is truthy
   side: string;
   type: string;
   status: string;

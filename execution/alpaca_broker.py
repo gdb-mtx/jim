@@ -470,6 +470,7 @@ class AlpacaBroker:
                 "order_id": o.id,
                 "symbol": o.symbol,
                 "qty": o.qty,
+                "notional": float(o.notional) if o.notional else None,
                 "filled_qty": o.filled_qty,
                 "side": o.side,
                 "type": o.type,

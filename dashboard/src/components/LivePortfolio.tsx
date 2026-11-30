@@ -45,6 +45,19 @@ function formatUsd(n: number) {
   });
 }
 
+// Order size, or filled/size while partially filled. Alpaca sends quantities
+// as strings, and "0" is truthy, so `filled_qty || qty` showed 0 for every
+// order queued after hours (2026-11-30).
+function formatOrderQty(o: Order): string {
+  const filled = Number(o.filled_qty ?? 0);
+  if (o.qty == null) {
+    if (filled > 0) return o.filled_qty;
+    return o.notional != null ? formatUsd(o.notional) : "—";
+  }
+  if (filled > 0 && filled < Number(o.qty)) return `${o.filled_qty}/${o.qty}`;
+  return filled > 0 ? o.filled_qty : o.qty;
+}
+
 function plColor(n: number) {
   if (n > 0) return "text-[#00d4aa]";
   if (n < 0) return "text-[#ff4d6a]";
@@ -487,7 +500,7 @@ const OrdersTable = memo(function OrdersTable({
                     </span>
                   </td>
                   <td className="py-2.5 pr-4 text-right tabular-nums text-[#e8e8f0]">
-                    {o.filled_qty || o.qty}
+                    {formatOrderQty(o)}
                   </td>
                   <td className="py-2.5 pr-4 text-right tabular-nums text-[#8888a0]">
                     {o.filled_avg_price
