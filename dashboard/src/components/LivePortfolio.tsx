@@ -4,22 +4,24 @@ import {
   fetchPositions,
   fetchOrders,
   fetchCombinedPortfolio,
+  fetchTailHedge,
 } from "../api";
-import type { PortfolioSummary, Position, Order } from "../types";
+import type { PortfolioSummary, Position, Order, TailHedgeStatus } from "../types";
 import EquityHistoryChart from "./EquityHistoryChart";
 import CorrelationPanel from "./CorrelationPanel";
 import RiskStatusPanel from "./RiskStatusPanel";
 import RebalancePanel from "./RebalancePanel";
 import FilterStatusBanner from "./FilterStatusBanner";
 import DataFreshnessPill from "./DataFreshnessPill";
+import TailHedgePanel, { TailHedgePill } from "./TailHedgePanel";
 import Tooltip from "./Tooltip";
 import { showToast } from "./Toast";
 
 type AccountView = 0 | 1 | 2 | 3 | 4; // 0 = combined; 3+4 retired, kept in type for history endpoints
 
 // Only active accounts are shown in the live switcher. A3 retired 2026-04-20
-// (now hosts the tail-leg paper pilot — position visible via tail_leg_log +
-// notifications, tab returns if the pilot graduates). A4 retired 2026-07-13.
+// (now hosts the tail-leg paper pilot, shown by TailHedgePanel + the pill in
+// the filter row; tab returns if the pilot graduates). A4 retired 2026-07-13.
 // Retired strategies' backtests live in Backtests → Building Blocks; the
 // Retired accounts (A2 09-25, A3, A4) get no tab; shadow trackers run in scripts/live_scorecard.py.
 const ACCOUNTS: { id: AccountView; name: string; label: string }[] = [
@@ -80,7 +82,17 @@ export default function LivePortfolio() {
     (Position & { account: number })[]
   >([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [tailHedge, setTailHedge] = useState<TailHedgeStatus | null>(null);
   const [error, setError] = useState(false);
+
+  // The pilot doesn't depend on the account view; one slow poll serves both
+  // the pill and the panel. A failed fetch keeps the last state.
+  useEffect(() => {
+    const load = () => fetchTailHedge().then(setTailHedge).catch(() => {});
+    load();
+    const interval = setInterval(load, 60_000);
+    return () => clearInterval(interval);
+  }, []);
   const [chartRefreshKey, setChartRefreshKey] = useState(0);
 
   const refreshSingle = (acct: number) => {
@@ -215,6 +227,7 @@ export default function LivePortfolio() {
       {/* Regime filter status + data freshness */}
       <div className="flex flex-wrap gap-3">
         <FilterStatusBanner account={account} />
+        <TailHedgePill data={tailHedge} />
         <DataFreshnessPill />
       </div>
 
@@ -296,6 +309,9 @@ export default function LivePortfolio() {
         totalUnrealizedPl={viewData.total_unrealized_pl}
         marketOpen={viewData.market_open}
       />
+
+      {/* Tail hedge: VIXY paper pilot in A3, beside the book, not in its totals */}
+      <TailHedgePanel data={tailHedge} />
 
       {/* Recent orders */}
       <OrdersTable orders={recentOrders} />

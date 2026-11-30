@@ -172,6 +172,12 @@ export async function fetchFilterMonitorState() {
   );
 }
 
+export async function fetchTailHedge() {
+  return fetchJSON<import("./types").TailHedgeStatus>(
+    `${BASE_URL}/portfolio/tail-hedge`,
+  );
+}
+
 export async function fetchPlausibilityState() {
   return fetchJSON<import("./types").PlausibilityState>(
     `${BASE_URL}/portfolio/plausibility`,

@@ -382,7 +382,13 @@ liquidates, both driven by the signal
 transition in the filter cron. Guards (A3-only, VIXY-only, 6% cap, no
 pyramiding) and state in `execution/tail_leg.py`; trade history in
 `data/tail_leg_log.jsonl`. Off-hours fires queue market orders to next
-open — correct for insurance. *Your remaining decision is real-money
+open — correct for insurance. **On the dashboard (2026-11-30):** Live
+Portfolio carries a "Tail hedge" pill in the filter row (on / flat / entry
+or exit queued for the open, plus the VIX9D/3M ratio against 1.10) and a
+Tail hedge panel under Positions with the open position and every round
+trip priced from Alpaca's fills (`GET /portfolio/tail-hedge`). Use those
+numbers for the Q4 review: the log's exit P&L is marked when the exit
+order is placed, not when it fills. *Your remaining decision is real-money
 adoption,* judged on the pilot's live record (Q4 review). Numbers in
 `docs/research/EVENT_KILLTESTS_JUL2026.md`.
 

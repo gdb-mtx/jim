@@ -99,6 +99,40 @@ export interface Order {
   filled_avg_price: number | null;
 }
 
+// VIXY tail-leg paper pilot (A3) — GET /portfolio/tail-hedge
+export interface TailHedgeTrade {
+  opened_at: string;
+  closed_at: string;
+  qty: number;
+  entry_price: number;
+  exit_price: number;
+  pnl: number;
+  pnl_pct: number;
+  entry_ratio: number | null;
+  exit_ratio: number | null;
+}
+
+export interface TailHedgeStatus {
+  symbol: string;
+  account: number;
+  fraction: number;
+  threshold: number;
+  signal: { ratio: number | null; on: boolean };
+  position: {
+    qty: number;
+    avg_entry: number;
+    price: number;
+    market_value: number;
+    unrealized_pl: number;
+    unrealized_pct: number;
+    opened_at: string | null;
+    entry_ratio: number | null;
+  } | null;
+  pending: { side: string; qty: number | null; notional: number | null; submitted_at: string; status: string }[];
+  trades: TailHedgeTrade[];  // newest first
+  realized_pl: number;
+}
+
 export interface PerformanceEntry {
   account: number;
   label: string;

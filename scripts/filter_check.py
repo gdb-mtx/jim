@@ -22,6 +22,7 @@ from data.snapshots import take_snapshot
 from execution.alpaca_broker import ACCOUNT_INFO, AlpacaBroker
 from execution.notifications import notify_macos
 from execution.rebalance_runner import rebalance_account
+from execution.tail_leg import SIGNAL_RATIO
 from strategies.portfolio import compute_btc_trend_filter, compute_spy_trend_filter
 
 # --- Config ---
@@ -38,10 +39,10 @@ ACCOUNT_FILTERS = {
 VALID_SCOPES = ("all", "spy", "btc")
 
 # VIX9D/VIX3M at or above this = deep backwardation — the tail-leg entry
-# signal. Alerts + drives the A3 paper pilot (execution/tail_leg.py);
-# real-money tail adoption stays a manual decision on the pilot's record.
-# Threshold from the 2026-07-13 sweep: docs/research/EVENT_KILLTESTS_JUL2026.md.
-TAIL_BACKWD_RATIO = 1.10
+# signal. Alerts + drives the A3 paper pilot (execution/tail_leg.py, which
+# owns the threshold); real-money tail adoption stays a manual decision on
+# the pilot's record.
+TAIL_BACKWD_RATIO = SIGNAL_RATIO
 
 # Cross-process lock: equity + crypto LaunchAgents can fire concurrently and interleave log writes.
 _FILTER_CHECK_LOCK_PATH = PROJECT_ROOT / "data" / "risk_state" / "filter_check.lock"

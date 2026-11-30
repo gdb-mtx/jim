@@ -601,6 +601,15 @@ async def refresh_cache():
         _refresh_in_flight = False
 
 
+@router.get("/tail-hedge")
+async def tail_hedge():
+    """VIXY tail-leg paper pilot (A3): signal, open position, orders waiting
+    to fill, and round trips priced from fills. Sized off the book but not
+    part of it, so the dashboard shows it beside the book, never in its totals."""
+    from execution.tail_leg import pilot_status
+    return await asyncio.to_thread(pilot_status)
+
+
 @router.get("/filter-state")
 async def filter_monitor_state():
     """Get the filter monitor's last-known state and any recent auto-rebalances.

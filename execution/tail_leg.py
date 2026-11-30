@@ -32,11 +32,17 @@ from pathlib import Path
 log = logging.getLogger("fire.tail_leg")
 
 STATE_PATH = Path(__file__).resolve().parent.parent / "data" / "risk_state" / "tail_leg_state.json"
+FILTER_STATE_PATH = STATE_PATH.parent / "filter_state.json"
 LOG_PATH = Path(__file__).resolve().parent.parent / "data" / "tail_leg_log.jsonl"
 PILOT_ACCOUNT = 3
+PILOT_START = "2026-07-18"
 SYMBOL = "VIXY"
 PILOT_FRACTION = 0.05  # of live-book equity (active accounts)
 MAX_FRACTION = 0.06    # hard cap, belt over the fraction above
+# VIX9D/VIX3M close at or above this = deep backwardation: enter; a close back
+# below: exit. Read by scripts/filter_check.py, which drives the pilot.
+# Threshold from the 2026-07-13 sweep: docs/research/EVENT_KILLTESTS_JUL2026.md.
+SIGNAL_RATIO = 1.10
 
 
 def _load_state() -> dict:
@@ -141,3 +147,81 @@ def exit_tail_leg(vix_ratio: float, dry_run: bool = False) -> dict:
     log.warning(f"tail_leg EXITED: sold {pos.qty} {SYMBOL} at ~${exit_value:,.0f}"
                 + (f", P&L ${pnl:+,.0f}" if pnl is not None else ""))
     return {"status": "exited", "pnl_dollars": pnl}
+
+
+# ---------------------------------------------------------------- dashboard
+def round_trips(fills: list[dict], ratios: dict[str, float]) -> tuple[list[dict], dict | None]:
+    """Pair each filled buy with the sell that closes it, oldest first.
+
+    fills: [{id, side, qty, price, at}] in fill order. Returns the closed
+    trades and the still-open buy (None when flat). The pilot never
+    pyramids, so buy/sell alternate."""
+    trades: list[dict] = []
+    open_buy: dict | None = None
+    for f in fills:
+        if f["side"] == "buy":
+            open_buy = f
+        elif open_buy is not None:
+            cost, proceeds = open_buy["qty"] * open_buy["price"], f["qty"] * f["price"]
+            trades.append({
+                "opened_at": open_buy["at"], "closed_at": f["at"], "qty": f["qty"],
+                "entry_price": open_buy["price"], "exit_price": f["price"],
+                "pnl": round(proceeds - cost, 2), "pnl_pct": round(proceeds / cost - 1, 4),
+                "entry_ratio": ratios.get(open_buy["id"]), "exit_ratio": ratios.get(f["id"]),
+            })
+            open_buy = None
+    return trades, open_buy
+
+
+def pilot_status() -> dict:
+    """What the dashboard shows for the pilot: the signal, the open position,
+    orders still waiting to fill (signals arrive after the close, so orders
+    fill at the next open), and every round trip priced from Alpaca's fills.
+    The log's exit P&L is marked when the exit order is placed, not when it
+    fills, so it is not used here."""
+    from execution.alpaca_broker import AlpacaBroker
+
+    try:
+        fs = json.loads(FILTER_STATE_PATH.read_text())
+    except (OSError, ValueError):
+        fs = {}
+    ratios: dict[str, float] = {}
+    if LOG_PATH.exists():
+        for line in LOG_PATH.read_text().splitlines():
+            try:
+                row = json.loads(line)
+                ratios[row["order_id"]] = row.get("entry_ratio" if row["event"] == "entry" else "exit_ratio")
+            except (ValueError, KeyError):
+                continue
+
+    broker = AlpacaBroker(account=PILOT_ACCOUNT)
+    orders = broker.api.list_orders(status="all", symbols=[SYMBOL], after=f"{PILOT_START}T00:00:00Z",
+                                    limit=500, direction="asc")
+    fills = sorted(
+        ({"id": str(o.id), "side": o.side, "qty": float(o.filled_qty), "price": float(o.filled_avg_price),
+          "at": o.filled_at.isoformat()} for o in orders if o.status == "filled"),
+        key=lambda f: f["at"],
+    )
+    done = {"filled", "canceled", "expired", "rejected", "replaced", "done_for_day"}
+    pending = [{"side": o.side, "qty": float(o.qty) if o.qty else None,
+                "notional": float(o.notional) if o.notional else None,
+                "submitted_at": o.submitted_at.isoformat(), "status": o.status}
+               for o in orders if o.status not in done]
+    trades, open_buy = round_trips(fills, ratios)
+
+    pos = next((p for p in broker.api.list_positions() if p.symbol == SYMBOL), None)
+    position = None if pos is None else {
+        "qty": float(pos.qty), "avg_entry": float(pos.avg_entry_price), "price": float(pos.current_price),
+        "market_value": float(pos.market_value), "unrealized_pl": float(pos.unrealized_pl),
+        "unrealized_pct": float(pos.unrealized_plpc),
+        "opened_at": open_buy["at"] if open_buy else None,
+        "entry_ratio": ratios.get(open_buy["id"]) if open_buy else None,
+    }
+    return {
+        "symbol": SYMBOL, "account": PILOT_ACCOUNT, "fraction": PILOT_FRACTION, "threshold": SIGNAL_RATIO,
+        "signal": {"ratio": fs.get("vix_ratio"), "on": fs.get("vix_backwardation") == 1.0},
+        "position": position,
+        "pending": pending,
+        "trades": trades[::-1],  # newest first
+        "realized_pl": round(sum(t["pnl"] for t in trades), 2),
+    }
