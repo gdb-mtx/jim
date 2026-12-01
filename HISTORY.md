@@ -271,6 +271,27 @@ Still open (none block paper or real-money operation):
   for crypto) silently drops sub-1-share positions; backtest assumes
   fractional. Cumulative impact <0.1% CAGR.
 
+## 2026-11-30 — A1 measured-window review: parity passed, gate not met
+
+The first three automated cycles (09-21 → 11-30) are done. A1 −11.6% vs
+SPY −5.3%; the backtest of the same strategy −12.5%. Execution parity
+passes: live is within ~1.5pp of its backtest and every gap has a cause.
+
+- Late SPY flip with the laptop closed: −0.6pp.
+- SNDK split never applied by Alpaca paper: −0.6pp (accounting).
+- Vol scalar held per cycle: −0.2pp.
+- Whole-share under-investment: +1.1pp, a gain only because the market fell.
+
+The gate (alpha ≥ 0) is not met: the strategy hit a momentum crash in
+AI-hardware names, a 6th-percentile window vs SPY since 2011. A1 stays on
+paper and is not retired.
+
+Also found: the backtest's margin interest is phantom for A1, which is
+20–50% invested. Out-of-sample CAGR is 29.8%, not 27.1%, once only actual
+borrowing is charged. The VIXY pilot lost $801 over two late round trips.
+Full numbers, lessons and ordered next steps:
+`docs/research/A1_REVIEW_NOV2026.md`.
+
 ## 2026-11-04 — Review fix pack: tail-leg sizing, midday bars, scorecard window, pre-flight currency
 
 Five bugs from the 11-04 state review. None touches A1's trading path
