@@ -111,3 +111,33 @@ def test_save_and_load_roundtrip(state_dir):
     assert state["positions"] == positions
     assert state["portfolio_value"] == 93280.84
     assert "timestamp" in state
+
+
+def test_daily_drift_check_waits_for_orders_queued_for_the_open(monkeypatch):
+    """An evening filter rebalance saves post-trade targets while its orders
+    wait for the open; the drift check must not compare against them yet
+    (2026-11-30: a false "Jim Drift" on all 15 names)."""
+    import logging
+    from types import SimpleNamespace
+
+    import execution.alpaca_broker as ab
+    import execution.position_reconciliation as recon
+    from scripts import filter_check as fc
+
+    checked, notified = [], []
+
+    class FakeBroker:
+        def __init__(self, account):
+            self.api = SimpleNamespace(list_orders=lambda status: ["queued"] if account == 1 else [])
+
+        def get_position_map(self):
+            return {}
+
+    monkeypatch.setattr(ab, "AlpacaBroker", FakeBroker)
+    monkeypatch.setattr(ab, "active_accounts", lambda: [1, 2])
+    monkeypatch.setattr(recon, "check_position_consistency",
+                        lambda acct, *a, **k: checked.append(acct) or ReconciliationResult(consistent=True, details=""))
+    monkeypatch.setattr(fc, "notify", lambda *a: notified.append(a))
+    monkeypatch.setattr(fc, "log", logging.getLogger("test.drift"))
+    fc._daily_drift_check()
+    assert checked == [2] and notified == []

@@ -250,13 +250,25 @@ def _daily_drift_check():
         from execution.alpaca_broker import AlpacaBroker, active_accounts
         from execution.position_reconciliation import check_position_consistency
 
+        clean = True
         for acct in active_accounts():
             broker = AlpacaBroker(account=acct)
+            # Orders placed after the close fill at the next open. Until then
+            # the broker holds the pre-trade shares while the saved targets
+            # are post-trade, so every queued order read as drift (2026-11-30:
+            # a false "Jim Drift" on all 15 names). Check once they've filled.
+            waiting = broker.api.list_orders(status="open")
+            if waiting:
+                clean = False
+                log.info(f"drift check deferred for account {acct}: {len(waiting)} orders waiting to fill")
+                continue
             recon = check_position_consistency(acct, broker.get_position_map(), broker=broker)
             if not recon.consistent:
+                clean = False
                 log.warning(f"DRIFT account {acct}: {recon.details[:300]}")
                 notify(f"Jim Drift (acct {acct})", recon.details[:200])
-        log.info("Daily drift check clean")
+        if clean:
+            log.info("Daily drift check clean")
     except Exception as e:
         log.error(f"drift check failed (filter run unaffected): {e}")
 

@@ -17,6 +17,17 @@ function timeAgo(iso: string): string {
   return `${days}d ago`;
 }
 
+// The state holds the last five filter-monitor rebalances; name only the
+// accounts the latest flip touched (one run = one timestamp window).
+// Listing all five put long-retired A4 next to today's A1 flip.
+function lastFlipAccounts(runs: { account: number; timestamp: string }[]): string {
+  const latest = new Date(runs[0].timestamp).getTime();
+  const accounts = runs
+    .filter((r) => Math.abs(new Date(r.timestamp).getTime() - latest) < 10 * 60_000)
+    .map((r) => r.account);
+  return [...new Set(accounts)].sort().map((a) => `Acct ${a}`).join(", ");
+}
+
 export default memo(function FilterStatusBanner({
   account,
 }: {
@@ -200,10 +211,7 @@ export default memo(function FilterStatusBanner({
             {monitorState.recent_auto_rebalances.length > 0 && (
               <span className="text-[#4d8eff]">
                 {" — last filter flip rebalanced "}
-                {[...new Set(monitorState.recent_auto_rebalances.map((r) => r.account))]
-                  .sort()
-                  .map((a) => `Acct ${a}`)
-                  .join(", ")}{" "}
+                {lastFlipAccounts(monitorState.recent_auto_rebalances)}{" "}
                 ({timeAgo(monitorState.recent_auto_rebalances[0].timestamp)})
               </span>
             )}
