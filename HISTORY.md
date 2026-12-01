@@ -271,6 +271,28 @@ Still open (none block paper or real-money operation):
   for crypto) silently drops sub-1-share positions; backtest assumes
   fractional. Cumulative impact <0.1% CAGR.
 
+## 2026-11-30 — Backtest financing charged only on actual borrowing; A1 revalidated
+
+`apply_vol_scaling` charged 5.5%/yr on (scalar − 1), which assumes a
+fully invested book. A1 holds 20–50% of equity in stocks (weights
+median 0.42 since 2023, max 0.62), so even at the 1.5× cap it almost
+never borrows. The overlay now takes the book's invested fraction
+(`gross`, from the strategies' weight sums, scaled by the filters) and
+charges (gross × scalar − 1)+.
+
+- **A1 revalidated: PASS**, OOS CAGR 29.8%, MaxDD −17.1%, Calmar 1.74,
+  bootstrap p5 +13.6%. The same data on the old model reads 27.1% / 1.56.
+  10-20's 31.6% / 1.92 predates the Oct–Nov drawdown.
+- The validation expiry moved to 2027-02-28.
+- The live vol scalar is unchanged: financing never fed it.
+- Fully invested books are unchanged too (`gross=None` keeps the old charge).
+
+Open item: Test 2 (rolling OOS) and Test 6 (refit) still run the
+adapter's own `strategy_fn`. It applies the SPY filter on the day it
+flips (the one-day look-ahead `run_portfolio` dropped on 09-25) and has no
+vol overlay. The headline gates (Tests 1 and 4) use `run_portfolio` and
+are correct.
+
 ## 2026-11-30 — A1 measured-window review: parity passed, gate not met
 
 The first three automated cycles (09-21 → 11-30) are done. A1 −11.6% vs

@@ -123,8 +123,8 @@ How unusual this is for the strategy:
    - fractional-share orders, so live invests what the backtest does
    - a split check on held stocks
    - deferring the drift check while orders wait for the open
-3. **Fix the margin-interest model** (charge only gross above 1.0) and
-   re-validate A1.
+3. ~~Fix the margin-interest model and re-validate A1.~~ **Done 11-30:**
+   PASS at CAGR 29.8%, MaxDD −17.1%, Calmar 1.74 (HISTORY.md 2026-11-30).
 4. **Resize positions mid-cycle** when the vol scalar drifts more than 0.20.
 5. **Research A1's crash exposure, backtest first and pre-registered:**
    - a cap on stocks per industry

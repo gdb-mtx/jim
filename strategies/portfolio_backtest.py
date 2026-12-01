@@ -34,8 +34,13 @@ def _generate_strategy_returns(
     btc_prices: pd.Series | None = None,
     apply_costs: bool = True,
     strategy_params: dict | None = None,
+    gross_out: dict | None = None,
 ) -> pd.Series:
     """Generate returns for a single strategy, net of transaction costs.
+
+    `gross_out` (optional dict) receives {strategy_id: invested fraction of
+    equity per day} (sum of the weights held that day), so the vol overlay
+    can charge financing only on real borrowing.
 
     C6 fix 2026-04-21: computes signals + returns inline (instead of calling
     `strategy.generate_returns`) so the signal DataFrame is available to
@@ -82,6 +87,8 @@ def _generate_strategy_returns(
     if len(non_zero) > 0:
         returns = returns.loc[non_zero.index[0]:]
 
+    if gross_out is not None:
+        gross_out[strategy_id] = signals.shift(1).abs().sum(axis=1).reindex(returns.index)
     return returns
 
 
@@ -93,6 +100,7 @@ def apply_vol_scaling(
     scalar_cap: float = 1.0,
     borrow_rate_annual: float = 0.055,
     scalar_out: dict | None = None,
+    gross: pd.Series | None = None,
 ) -> pd.Series:
     """Apply volatility-scaling overlay to portfolio returns.
 
@@ -114,14 +122,22 @@ def apply_vol_scaling(
                     Reg-T margin in calm regimes (equity accounts only —
                     Alpaca crypto is non-marginable and stays capped at 1.0
                     in the live path).
-        borrow_rate_annual: Financing cost on the margined portion (scalar
-                    above 1.0). Added 2026-08-12 — before this, leverage
-                    was modeled as free, flattering every scalar_cap > 1.0.
-                    ~Fed funds + broker spread. Set 0.0 for gross runs.
+        borrow_rate_annual: Financing cost on the margined portion: exposure
+                    above 100% of equity. Added 2026-08-12 — before this,
+                    leverage was modeled as free, flattering every
+                    scalar_cap > 1.0. ~Fed funds + broker spread. Set 0.0
+                    for gross runs.
         scalar_out: Optional dict; receives {"scalar": <applied series>,
                     "scalar_next": <scalar for the upcoming day>}. The live
                     path reads scalar_next so live sizing IS the backtest
                     computation (semantic parity by construction).
+        gross: Invested fraction of equity before scaling (sum of the
+                    weights held), aligned to `returns`. Financing is
+                    charged on (gross x scalar - 1)+. None = fully invested,
+                    so the charge is (scalar - 1)+, the pre-2026-11-30 model.
+                    That model billed A1 (20-50% invested, so it almost never
+                    borrows) about 2.7pp a year of interest it never paid
+                    (docs/research/A1_REVIEW_NOV2026.md).
 
     Returns:
         Vol-scaled daily returns, net of financing on the levered portion
@@ -147,7 +163,8 @@ def apply_vol_scaling(
         scalar_out["scalar"] = scalar
 
     # Financing drag on the margined portion, charged daily
-    borrow_drag = (scalar - 1.0).clip(lower=0.0) * (borrow_rate_annual / 252)
+    invested = 1.0 if gross is None else gross.reindex(returns.index).fillna(1.0)
+    borrow_drag = (invested * scalar - 1.0).clip(lower=0.0) * (borrow_rate_annual / 252)
 
     return returns * scalar - borrow_drag
 
@@ -205,15 +222,20 @@ def run_portfolio(
 
     # Generate returns for each component strategy
     strategy_returns = {}
+    strategy_gross: dict = {}
     for strategy_id in weights:
         strategy_returns[strategy_id] = _generate_strategy_returns(
             strategy_id, etf_prices, stock_prices, vix, crypto_prices, btc_prices,
             apply_costs=apply_costs, strategy_params=strategy_params,
+            gross_out=strategy_gross,
         )
 
     # Align to common dates and compute weighted blend
     aligned = pd.DataFrame(strategy_returns).dropna()
     combined = sum(aligned[sid] * w for sid, w in weights.items())
+    # Invested fraction of equity before vol scaling (missing = fully
+    # invested, the conservative side for the financing charge).
+    gross = sum(strategy_gross[sid].reindex(aligned.index).fillna(1.0) * w for sid, w in weights.items())
 
     # Apply SPY trend filter. shift(1): a cross is known at D's close and
     # acted on for D+1 — the same-day version scaled D's own return by a
@@ -226,20 +248,23 @@ def run_portfolio(
         spy_filter = compute_spy_trend_filter(start=start)
         spy_aligned = spy_filter.reindex(combined.index).ffill().shift(1).fillna(1.0)
         combined = combined * spy_aligned
+        gross = gross * spy_aligned
 
     # Apply BTC trend filter (binary: 1.0 or 0.0), same one-day lag
     if use_btc_filter:
         btc_filter = compute_btc_trend_filter(start=start)
         btc_aligned = btc_filter.reindex(combined.index).ffill().shift(1).fillna(1.0)
         combined = combined * btc_aligned
+        gross = gross * btc_aligned
 
     # Apply vol-scaling overlay (Moreira & Muir 2017)
     if stages_out is not None:
         stages_out["raw_returns"] = combined.copy()
+        stages_out["gross"] = gross.copy()
     if use_vol_scaling:
         scalar_capture: dict | None = {} if stages_out is not None else None
         combined = apply_vol_scaling(
-            combined, **vol_scaling_params, scalar_out=scalar_capture
+            combined, **vol_scaling_params, scalar_out=scalar_capture, gross=gross
         )
         if stages_out is not None:
             stages_out["vol_scaling"] = scalar_capture

@@ -103,3 +103,21 @@ def test_apply_vol_scaling_default_cap_is_one():
     import inspect
     sig = inspect.signature(apply_vol_scaling)
     assert sig.parameters["scalar_cap"].default == 1.0
+
+
+def test_financing_only_on_exposure_above_equity():
+    """A book 40% invested never borrows, even at the 1.5x cap (2026-11-30:
+    the backtest billed A1 margin interest it never paid)."""
+    rng = np.random.default_rng(0)
+    r = pd.Series(rng.normal(0, 0.002, 300), index=pd.bdate_range("2025-01-01", periods=300))
+    kw = dict(vol_target=0.18, vol_halflife=21, scalar_floor=0.5, scalar_cap=1.5, borrow_rate_annual=0.055)
+    out: dict = {}
+    old_model = apply_vol_scaling(r, **kw, scalar_out=out)
+    s = out["scalar"]
+    assert (s.iloc[50:] == 1.5).all()                     # calm book sits at the cap
+    part = apply_vol_scaling(r, **kw, gross=pd.Series(0.4, index=r.index))
+    assert np.allclose(part, r * s)                       # 0.4 x 1.5 = 60% of equity: no borrowing
+    full = apply_vol_scaling(r, **kw, gross=pd.Series(1.0, index=r.index))
+    assert np.allclose(full, old_model)                   # fully invested: the old charge
+    lev = apply_vol_scaling(r, **kw, gross=pd.Series(0.8, index=r.index))
+    assert np.allclose((r * s - lev).iloc[50:], 0.2 * 0.055 / 252)   # 0.8 x 1.5 = 1.2: borrow 20%
