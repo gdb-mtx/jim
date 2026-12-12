@@ -51,7 +51,9 @@ echo "Starting backend on :8001 (logging to $LOG_FILE)..."
 # another top-level package, add it here or edits there won't hot-reload.
 # File watching needs the `watchfiles` dependency: without it uvicorn silently
 # falls back to polling every file 4x a second (~80% of a CPU core at idle,
-# 2026-12-11).
+# 2026-12-11). data/ also holds the caches, so log_config.json sets the
+# watchfiles logger to WARNING: its per-batch "N changes detected" INFO lines
+# flooded this log on every cache refresh.
 caffeinate -is $UV run uvicorn api.main:app --reload --port 8001 \
   --reload-dir api --reload-dir backtesting --reload-dir data \
   --reload-dir execution --reload-dir strategies \
