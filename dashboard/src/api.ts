@@ -21,6 +21,16 @@ async function fetchWithTimeout(
   const id = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...opts, signal: controller.signal });
+  } catch (e) {
+    if (controller.signal.aborted)
+      throw new Error(`Backend didn't respond within ${timeoutMs / 1000}s`);
+    // A TypeError means nothing readable came back: the backend is down, or
+    // it hit an unhandled error (a bare 500 has no CORS headers either).
+    if (e instanceof TypeError)
+      throw new Error(
+        "Backend not responding on :8001: start it with ./scripts/start.sh, or check its terminal for an error",
+      );
+    throw e;
   } finally {
     clearTimeout(id);
   }

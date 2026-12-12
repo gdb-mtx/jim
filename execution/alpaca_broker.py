@@ -22,8 +22,10 @@ import re
 import time
 import logging
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from dotenv import load_dotenv
 import alpaca_trade_api as tradeapi
+import requests
 
 log = logging.getLogger("fire.broker")
 
@@ -71,6 +73,39 @@ def active_accounts() -> list[int]:
     live trading, snapshots, and dashboard live views. Historical endpoints
     and backtests should still iterate the full ACCOUNT_INFO."""
     return [n for n, info in ACCOUNT_INFO.items() if info.get("status", "active") == "active"]
+
+
+_CONNECT_TIMEOUT_S = 5
+_READ_TIMEOUT_S = 30
+
+
+class AlpacaUnreachable(requests.ConnectionError):
+    """A GET to Alpaca didn't connect or didn't answer in time (outage, maintenance)."""
+
+
+class _AlpacaSession(requests.Session):
+    """The SDK's HTTP session, with timeouts and a readable outage error.
+
+    alpaca-trade-api sets no timeout. During Alpaca's 2026-12-12 maintenance
+    its servers dropped connections silently, so every call hung ~75s (the
+    OS connect timeout) and dashboard polls piled up in the API's thread pool.
+    Every request now gets a 5s connect timeout. Only GETs also get a read
+    timeout and the "unreachable" error: a write that fails after sending
+    may still have placed the order, so it waits and keeps its raw error.
+    """
+
+    def request(self, method, url, **kwargs):
+        if method.upper() != "GET":
+            kwargs.setdefault("timeout", (_CONNECT_TIMEOUT_S, None))
+            return super().request(method, url, **kwargs)
+        kwargs.setdefault("timeout", (_CONNECT_TIMEOUT_S, _READ_TIMEOUT_S))
+        try:
+            return super().request(method, url, **kwargs)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            raise AlpacaUnreachable(
+                f"Alpaca unreachable ({urlsplit(str(url)).hostname}: {type(e).__name__}). "
+                "Check status.alpaca.markets for an outage or maintenance."
+            ) from e
 
 
 @dataclass
@@ -125,6 +160,9 @@ class AlpacaBroker:
             base_url=self.base_url,
             api_version="v2",
         )
+        # The SDK has no timeout option; swap in our session (alpaca-trade-api
+        # is deprecated and frozen at 3.2.0, so `_session` won't move).
+        self.api._session = _AlpacaSession()
 
     @property
     def is_paper(self) -> bool:

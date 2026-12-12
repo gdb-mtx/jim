@@ -5,10 +5,13 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
+from alpaca_trade_api.rest import APIError
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from api.routes import portfolio, orders, ops
 from api.research import strategies, backtests
+from execution.alpaca_broker import AlpacaUnreachable
 
 log = logging.getLogger("fire.api")
 
@@ -86,6 +89,19 @@ async def log_mutating_requests(request, call_next):
         raise
     log.info(f"<-- {request.method} {path} {response.status_code} in {time.monotonic() - started:.1f}s")
     return response
+
+
+# Alpaca failures reach the dashboard as readable JSON. A handler registered
+# for an exception class runs inside CORSMiddleware; an unhandled 500 doesn't,
+# so the browser would hide it behind a bare "Failed to fetch".
+@app.exception_handler(AlpacaUnreachable)
+async def alpaca_unreachable(request, exc):
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+@app.exception_handler(APIError)
+async def alpaca_api_error(request, exc):
+    return JSONResponse(status_code=502, content={"detail": f"Alpaca error ({exc.status_code}): {exc}"})
 
 
 app.add_middleware(

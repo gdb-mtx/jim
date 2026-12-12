@@ -9,7 +9,7 @@ import json
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from execution.alpaca_broker import AlpacaBroker, ACCOUNT_INFO, active_accounts
+from execution.alpaca_broker import AlpacaBroker, AlpacaUnreachable, ACCOUNT_INFO, active_accounts
 from execution.risk_manager import RiskManager, RiskLimits, compute_drawdown
 from data.trading_dates import LIVE_CLOCK_START
 from data.snapshots import (
@@ -106,6 +106,8 @@ async def combined_summary():
                 for p in positions:
                     p["account"] = acct_num
                     all_positions.append(p)
+            except AlpacaUnreachable:
+                raise  # every account is down with it: show the outage, not a $0 book
             except Exception:
                 pass
 

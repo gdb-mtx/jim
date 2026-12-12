@@ -83,7 +83,7 @@ export default function LivePortfolio() {
   >([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [tailHedge, setTailHedge] = useState<TailHedgeStatus | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // The pilot doesn't depend on the account view; one slow poll serves both
   // the pill and the panel. A failed fetch keeps the last state.
@@ -105,10 +105,10 @@ export default function LivePortfolio() {
         setSummary(s);
         setPositions(p);
         setOrders(o);
-        setError(false);
+        setError(null);
       })
       .catch((e) => {
-        setError(true);
+        setError(e.message);
         showToast(`Failed to load account ${acct}: ${e.message}`);
       });
   };
@@ -132,10 +132,10 @@ export default function LivePortfolio() {
             new Date(a.submitted_at).getTime()
         );
         setOrders(allOrders);
-        setError(false);
+        setError(null);
       })
       .catch((e) => {
-        setError(true);
+        setError(e.message);
         showToast(`Failed to load combined view: ${e.message}`);
       });
   };
@@ -196,8 +196,7 @@ export default function LivePortfolio() {
       <div className="space-y-4">
         <AccountTabs account={account} onSwitch={switchAccount} />
         <div className="rounded-xl border border-[#ff4d6a40] bg-[#ff4d6a10] p-6 text-sm text-[#ff4d6a]">
-          Could not connect to Alpaca. Make sure the backend is running and
-          credentials are configured.
+          {error}
         </div>
       </div>
     );
