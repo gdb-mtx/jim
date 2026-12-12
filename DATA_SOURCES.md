@@ -33,6 +33,7 @@ to yfinance behavior. Parquet was just the medium that recorded it.
 | 2026-08-11 | Combined-tab chart frozen; server reload wedged | uncached SPY download on every 30s poll → session rate-limited into indefinite hangs (blocks, doesn't raise) |
 | 2026-10-20 | scheduler reported "not due" on rebalance day: S&P cache permanently one session short | 24h TTL expiring at ~15:31 daily + the 10-min cron as first caller → pre-close refresh → unsettled-row guard dropped that day; 10-06 log shows the same path stuck 60 min in DNS timeouts (fixed: calendar-based due-check, session-aware staleness, and the whole path moved to Alpaca — below) |
 | 2026-09-08 | sp500_prices truncated to 673 rows (2024+); validation "insufficient history" | not yfinance's fault — macro composite's `start="2024-01-01"` refresh had no canonical floor (fixed: `SP500_CACHE_FLOOR` + truncation check on read, HISTORY.md 2026-09-09) |
+| 2026-12-12 | refresh-cache took 7m47s (past the button's 6-min wait) and fetched nothing new | third 24h-TTL incident: Saturday, 25h after Friday's post-close write, the TTL skipped the content check → full 498-ticker re-pull of a current cache (fixed: the S&P refresh decides on content alone) |
 
 ## 2026-08-11 — Hot-path audit (class-level fix)
 

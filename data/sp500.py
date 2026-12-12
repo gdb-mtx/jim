@@ -110,20 +110,15 @@ def download_sp500_prices(
     Returns:
         DataFrame with DatetimeIndex, one column per stock
     """
-    import time
-
     cache_path = DATA_DIR / "raw" / "sp500_prices.parquet"
-    # S&P 500 refresh is slow (~5 minutes for ~500 tickers); longer TTL than other caches.
-    max_age_hours = 24
+    # The content decides, not the file's age: everything that changes the
+    # panel (a session, a dividend, a split, an index change) lands on a
+    # trading day, which makes the cache content-stale. The old 24h TTL only
+    # added re-downloads of unchanged data — every weekend, and on 10-20 the
+    # pre-close one that cost the scheduler its grid bar (HISTORY.md).
 
-    def _is_fresh() -> bool:
-        if not cache_path.exists():
-            return False
-        age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
-        return age_hours < max_age_hours
-
-    # Fast path: lock-free read for the common case where the cache is fresh.
-    if not force_refresh and _is_fresh():
+    # Fast path: lock-free read for the common case where the cache is current.
+    if not force_refresh and cache_path.exists():
         prices = pd.read_parquet(cache_path)
         if len(prices) == 0:
             print("S&P 500 cache has 0 rows — refreshing")
@@ -141,7 +136,7 @@ def download_sp500_prices(
 
     # Serialize refresh + double-checked re-read after lock release.
     with _SP500_REFRESH_LOCK:
-        if not force_refresh and _is_fresh():
+        if not force_refresh and cache_path.exists():
             prices = pd.read_parquet(cache_path)
             if len(prices) == 0:
                 print("S&P 500 cache has 0 rows — refreshing (after waiting on lock)")
@@ -153,10 +148,6 @@ def download_sp500_prices(
                     print(f"Loaded S&P 500 prices from cache (after waiting on refresh): {prices.shape[0]} rows, {prices.shape[1]} stocks")
                     return prices
                 print("S&P 500 cache content is stale — refreshing (after waiting on lock)")
-
-        if cache_path.exists():
-            age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
-            print(f"S&P 500 cache is {age_hours:.1f}h old (>{max_age_hours}h) — refreshing (slow)...")
 
         tickers = get_sp500_tickers()
         if max_tickers:

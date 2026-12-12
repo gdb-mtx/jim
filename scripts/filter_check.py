@@ -222,10 +222,10 @@ def _daily_snapshot():
     except Exception as e:
         log.error(f"snapshot step failed (filter run unaffected): {e}")
 
-    # Keep the S&P 500 cache warm from cron so its 24h TTL never expires
-    # into a user-facing request. Non-forced: no-op while fresh, so this
-    # downloads at most once a day — here, instead of inside the first
-    # rebalance preview after expiry (the 2026-08-08 refresh pile-up).
+    # Keep the S&P 500 cache warm from cron so a new session's refresh lands
+    # here, not in a user-facing request. Non-forced: a no-op once the cache
+    # holds the last completed session, so this downloads at most once a
+    # session (the 2026-08-08 refresh pile-up was a preview paying for it).
     try:
         from data.sp500 import download_sp500_prices
         from data.trading_dates import equity_session_closed_today
