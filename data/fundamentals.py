@@ -39,7 +39,8 @@ _EDGAR_THROTTLE_S = 0.12  # SEC fair-access limit: 10 requests/second
 _SHARE_CONCEPTS = ("dei/EntityCommonStockSharesOutstanding", "us-gaap/CommonStockSharesOutstanding")
 
 
-def _edgar_headers() -> dict[str, str]:
+def edgar_headers() -> dict[str, str]:
+    """SEC EDGAR request headers; the User-Agent comes from SEC_EDGAR_USER_AGENT in .env."""
     from dotenv import load_dotenv
 
     load_dotenv(DATA_DIR.parent / ".env")
@@ -52,7 +53,7 @@ def _edgar_headers() -> dict[str, str]:
     return {"User-Agent": agent}
 
 
-def _ticker_to_cik(headers: dict[str, str]) -> dict[str, int]:
+def ticker_to_cik(headers: dict[str, str]) -> dict[str, int]:
     """SEC's ticker → CIK map (cached 7 days), keyed in dash form (BRK-B)."""
     if TICKER_MAP_CACHE.exists() and time.time() - TICKER_MAP_CACHE.stat().st_mtime < 7 * 86400:
         raw = json.loads(TICKER_MAP_CACHE.read_text())
@@ -104,8 +105,8 @@ def get_shares_outstanding(tickers, force_refresh: bool = False) -> pd.Series:
             "Fetching shares outstanding from SEC EDGAR for %d tickers (%d already cached)...",
             len(missing), len(cached),
         )
-        headers = _edgar_headers()
-        ciks = _ticker_to_cik(headers)
+        headers = edgar_headers()
+        ciks = ticker_to_cik(headers)
         fetched: dict[str, float] = {}
 
         def _persist():

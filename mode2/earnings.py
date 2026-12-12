@@ -261,12 +261,11 @@ def load_transcript(symbol: str, quarter: int, year: int) -> dict | None:
 # SEC EDGAR: Press Release Data (supplementary)
 # ──────────────────────────────────────────────
 
-EDGAR_HEADERS = {"User-Agent": "FIRE Trading gdborshukov@gmail.com"}
-
-
 def search_edgar_filings(company_name: str, form_type: str = "8-K",
                           days_back: int = 14) -> list[dict]:
-    """Search SEC EDGAR for recent filings."""
+    """Search SEC EDGAR for recent filings (User-Agent from SEC_EDGAR_USER_AGENT in .env)."""
+    from data.fundamentals import edgar_headers
+
     to_date = datetime.now().strftime("%Y-%m-%d")
     from_date = (datetime.now() - timedelta(days=days_back)).strftime("%Y-%m-%d")
     resp = requests.get(
@@ -278,7 +277,7 @@ def search_edgar_filings(company_name: str, form_type: str = "8-K",
             "startdt": from_date,
             "enddt": to_date,
         },
-        headers=EDGAR_HEADERS,
+        headers=edgar_headers(),
         timeout=10,
     )
     resp.raise_for_status()

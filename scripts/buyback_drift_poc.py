@@ -11,7 +11,7 @@ Kill criteria (fixed before first run, per the hunt's protocol):
             and 2024+ subsample mean >= 0
   MARGINAL  anything between
 
-Caveats reported, not hidden: yfinance survivorship (missing/delisted
+Caveats reported, not hidden: price-source survivorship (missing/delisted
 tickers counted), overlapping event windows understate the t-stat's std,
 market cap at event approximated as current shares x split-adjusted price.
 
@@ -37,7 +37,14 @@ SHARES_CSV = os.path.join(CACHE_DIR, "buyback_shares.csv")
 PRICES_PQ = os.path.join(CACHE_DIR, "buyback_prices.parquet")
 
 FTS_URL = "https://efts.sec.gov/LATEST/search-index"
-UA = {"User-Agent": "George Borshukov gdborshukov@gmail.com (FIRE research)"}
+def _sec_headers() -> dict:
+    """SEC requires a contact User-Agent: SEC_EDGAR_USER_AGENT in .env."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from data.fundamentals import edgar_headers
+
+    return edgar_headers()
+
+
 PHRASES = [
     '"new share repurchase program"',
     '"new stock repurchase program"',
@@ -58,13 +65,14 @@ MAX_PAGES = 10  # FTS pages are 10 hits; cap 100 hits per phrase-quarter
 
 def harvest_events() -> pd.DataFrame:
     rows = []
+    headers = _sec_headers()
     for start, end in QUARTERS:
         for phrase in PHRASES:
             for page in range(MAX_PAGES):
                 params = {"q": phrase, "forms": "8-K", "startdt": start, "enddt": end}
                 if page:
                     params["from"] = page * 10
-                r = requests.get(FTS_URL, params=params, headers=UA, timeout=30)
+                r = requests.get(FTS_URL, params=params, headers=headers, timeout=30)
                 if r.status_code != 200:
                     print(f"  FTS {r.status_code} on {phrase} {start} p{page}, skipping page")
                     break
@@ -77,7 +85,7 @@ def harvest_events() -> pd.DataFrame:
                         continue
                     rows.append(
                         {
-                            "ticker": m.group(1).replace(".", "-"),  # yfinance style
+                            "ticker": m.group(1).replace(".", "-"),  # dash form (BRK-B)
                             "cik": (src.get("ciks") or [""])[0],
                             "file_date": src["file_date"],
                             "items": ";".join(src.get("items") or []),

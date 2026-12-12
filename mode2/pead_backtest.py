@@ -64,12 +64,12 @@ def fetch_earnings_events(symbols: list[str]) -> pd.DataFrame:
     import requests
     from dotenv import load_dotenv
 
-    from data.fundamentals import _edgar_headers, _ticker_to_cik
+    from data.fundamentals import edgar_headers, ticker_to_cik
 
     load_dotenv(".env")
     finnhub_key = os.environ["FINNHUB_API_KEY"]
-    sec_headers = _edgar_headers()
-    ciks = _ticker_to_cik(sec_headers)
+    sec_headers = edgar_headers()
+    ciks = ticker_to_cik(sec_headers)
 
     print(f"Fetching earnings data for {len(symbols)} symbols (Finnhub + SEC EDGAR)...")
     all_events = []

@@ -11,8 +11,8 @@ from EDGAR's current company record in display_names (assigned once
 listed). Registrants that never listed have no ticker -> excluded and
 counted (survivorship: removes failed spinoffs, biases GO upward).
 
-Event clock: t0 = spinco's first yfinance price bar. Sanity guard: t0 must
-fall within [file_date - 30d, file_date + 400d]; tickers with long price
+Event clock: t0 = spinco's first price bar (Alpaca SIP; Yahoo before
+2026-12-11). Sanity guard: t0 must fall within [file_date - 30d, file_date + 400d]; tickers with long price
 history predating the registration are EDGAR mis-maps or non-spinoff
 reorganizations -> excluded.
 
@@ -41,7 +41,15 @@ EVENTS_CSV = os.path.join(CACHE_DIR, "spinoff_events.csv")
 PRICES_PQ = os.path.join(CACHE_DIR, "spinoff_prices.parquet")
 
 FTS_URL = "https://efts.sec.gov/LATEST/search-index"
-UA = {"User-Agent": "George Borshukov gdborshukov@gmail.com (FIRE research)"}
+def _sec_headers() -> dict:
+    """SEC requires a contact User-Agent: SEC_EDGAR_USER_AGENT in .env."""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from data.fundamentals import edgar_headers
+
+    return edgar_headers()
+
+
 TICKER_RE = re.compile(r"\(([A-Z][A-Z0-9.\-]{0,9})(?:,[^)]*)?\)\s+\(CIK")
 BENCH = ["SPY", "MDY"]
 HOLD = 63
@@ -58,12 +66,13 @@ MAX_PAGES = 15
 
 def harvest_events() -> pd.DataFrame:
     rows = []
+    headers = _sec_headers()
     for start, end in WINDOWS:
         for page in range(MAX_PAGES):
             params = {"q": '"spin-off"', "forms": "10-12B", "startdt": start, "enddt": end}
             if page:
                 params["from"] = page * 10
-            r = requests.get(FTS_URL, params=params, headers=UA, timeout=30)
+            r = requests.get(FTS_URL, params=params, headers=headers, timeout=30)
             if r.status_code != 200:
                 print(f"  FTS {r.status_code} on {start} p{page}")
                 break

@@ -39,7 +39,7 @@ EVENTS_CSV = os.path.join(CACHE_DIR, "deletion_events.csv")
 PRICES_PQ = os.path.join(CACHE_DIR, "deletion_prices.parquet")
 
 WIKI_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
-UA = {"User-Agent": "Mozilla/5.0 (research; gdborshukov@gmail.com)"}
+UA = {"User-Agent": "Mozilla/5.0 (FIRE research)"}  # generic, like data/sp500.py's scrape
 BENCH = ["SPY", "MDY"]
 HORIZONS = [21, 42, 63]
 START_YEAR = 2016  # table completeness degrades earlier; 10y is plenty of N
