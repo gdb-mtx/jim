@@ -23,6 +23,7 @@ dependencies = [
     "websockets>=10.4,<15",
     "yfinance>=0.2.58,<1",
     "pytest>=8.0.0,<9",
+    "watchfiles>=1.2.0,<2",
 ]
 
 [tool.pytest.ini_options]

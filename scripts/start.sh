@@ -44,7 +44,17 @@ echo "Starting backend on :8001 (logging to $LOG_FILE)..."
 # --timeout-graceful-shutdown: without it a --reload waits forever on any
 # in-flight request whose worker thread is stuck, and the server wedges
 # with :8001 still listening (2026-08-11 and 2026-09-09 incidents).
+# --reload-dir: watch only the packages api.main imports. Watching the whole
+# project root also swept .venv (~9,900 .py files) and dashboard/ (~6,000
+# files), and any edit in scripts/, tests/ or mode2/ restarted the server and
+# its scheduler for code it never loads. If the server starts importing
+# another top-level package, add it here or edits there won't hot-reload.
+# File watching needs the `watchfiles` dependency: without it uvicorn silently
+# falls back to polling every file 4x a second (~80% of a CPU core at idle,
+# 2026-12-11).
 caffeinate -is $UV run uvicorn api.main:app --reload --port 8001 \
+  --reload-dir api --reload-dir backtesting --reload-dir data \
+  --reload-dir execution --reload-dir strategies \
   --timeout-graceful-shutdown 10 \
   --log-config "$PROJECT_DIR/scripts/log_config.json" \
   >> "$LOG_FILE" 2>&1 &
