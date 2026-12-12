@@ -24,7 +24,7 @@ def _parse_cboe_csv(text: str, name: str) -> pd.Series:
 
 
 def fetch_cboe_index(name: str) -> pd.Series:
-    """Daily closes for `name` in {VIX, VIX9D, VIX3M}, yfinance-style series name (^VIX)."""
+    """Daily closes for `name` in {VIX, VIX9D, VIX3M}, caret-style series name (^VIX)."""
     r = requests.get(CBOE_URL.format(name=name), timeout=_TIMEOUT_S, allow_redirects=True)
     r.raise_for_status()
     s = _parse_cboe_csv(r.text, name)

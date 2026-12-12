@@ -97,7 +97,7 @@ def test_stock_strategy_smoke(StrategyClass):
 
 # ── Crypto strategy ──────────────────────────────────────────────
 
-CRYPTO_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "BNB-USD", "ADA-USD",
+CRYPTO_SYMBOLS = ["BTC-USD", "ETH-USD", "SOL-USD", "ADA-USD",
                   "AVAX-USD", "LINK-USD", "DOT-USD", "XRP-USD"]
 
 

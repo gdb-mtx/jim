@@ -13,6 +13,11 @@ current validated book (50/50 sm_filtered + trend_lowvol, both with their
 The spec in strategies/macro_composite.py is pre-registered; this script
 reports whatever comes out. No threshold tuning against these results.
 
+Data: the same sources as the live composite — Alpaca SIP for the ETFs
+(2016 onward), CBOE for VIX9D/VIX3M. The recorded 2026-07-18 evaluation
+ran on 2007+ Yahoo data; Yahoo was removed 2026-12-11, so a re-run now
+covers 2016 onward (2018Q4, 2020 and 2022 are all still in sample).
+
 Usage: uv run python3 scripts/macro_composite_eval.py
 """
 
@@ -21,10 +26,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from data.alpaca_equity_bars import ALPACA_EQUITY_FLOOR, get_equity_closes
+from data.cboe import fetch_cboe_index
 from data.sp500 import download_sp500_prices
 from strategies.macro_composite import compute_macro_composite
 from strategies.portfolio_backtest import run_portfolio
@@ -42,14 +48,11 @@ def perf(r: pd.Series, label: str) -> str:
 
 
 def main():
-    px = yf.download(
-        ["HYG", "IEF", "UUP", "XLU", "SPY", "^VIX9D", "^VIX3M"],
-        start="2007-01-01", progress=False, auto_adjust=True,
-    )["Close"]
+    px = get_equity_closes(["HYG", "IEF", "UUP", "XLU", "SPY"], start=ALPACA_EQUITY_FLOOR)
     sp500 = download_sp500_prices(start="2007-01-01")
     comp = compute_macro_composite(
-        px[["HYG", "IEF", "UUP", "XLU", "SPY"]].dropna(subset=["HYG", "IEF"]),
-        vix9d=px["^VIX9D"], vix3m=px["^VIX3M"], sp500_prices=sp500,
+        px.dropna(subset=["HYG", "IEF"]),
+        vix9d=fetch_cboe_index("VIX9D"), vix3m=fetch_cboe_index("VIX3M"), sp500_prices=sp500,
     )
     scalar = comp["scalar"].shift(1).fillna(1.0)
 

@@ -19,8 +19,8 @@ Kill criteria (fixed before first run):
   GO        mean 63d abnormal vs MDY >= +2.0%, t >= 1.5, 2024+ mean >= 0
   MARGINAL  between
 Survivorship caveat is one-directional: post-deletion delistings missing
-from yfinance REMOVE losers, so a KILL is extra credible and a GO needs
-the missing-count caveat.
+from the price source REMOVE losers, so a KILL is extra credible and a GO
+needs the missing-count caveat.
 
 Usage: uv run python3 scripts/deletion_reversion_poc.py [--refresh]
 """
@@ -71,20 +71,14 @@ def harvest_events() -> pd.DataFrame:
 
 
 def fetch_prices(tickers: list[str]) -> pd.DataFrame:
-    import yfinance as yf
+    """Daily adjusted closes from Alpaca SIP, 2016-01-04 onward (its floor;
+    Yahoo removed 2026-12-11)."""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from data.alpaca_equity_bars import ALPACA_EQUITY_FLOOR, get_equity_closes
 
     todo = sorted(set(tickers) | set(BENCH))
-    frames = []
-    for i in range(0, len(todo), 100):
-        chunk = todo[i : i + 100]
-        px = yf.download(chunk, start="2015-06-01", progress=False, auto_adjust=True)["Close"]
-        if isinstance(px, pd.Series):
-            px = px.to_frame(chunk[0])
-        frames.append(px)
-    out = pd.concat(frames, axis=1)
-    out = out.loc[:, ~out.columns.duplicated()]
-    out.index = pd.to_datetime(out.index)
-    return out
+    return get_equity_closes(todo, start=ALPACA_EQUITY_FLOOR, min_coverage=0.0)
 
 
 def event_study(events: pd.DataFrame, px: pd.DataFrame) -> pd.DataFrame:

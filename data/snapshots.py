@@ -232,7 +232,7 @@ def get_spy_benchmark(dates: list[str], start_value: float) -> list[dict]:
     try:
         # Cached read (spy_filter is force-refreshed every 4h by the filter
         # cron). This runs on every Combined-tab poll (~30s), so it must
-        # never hit yfinance live: the uncached download here rate-limited
+        # never download live: the uncached (then Yahoo) download here rate-limited
         # the server's session into indefinite hangs (2026-08-11) and the
         # Combined chart showed its empty state.
         from data.pipeline import download_and_cache
@@ -284,7 +284,7 @@ def get_performance_summary(
     spy_available = True
     try:
         # Always the cached read — the live_equity branch used to download
-        # SPY fresh from yfinance for tick-level parity, but this runs on
+        # SPY fresh (then from Yahoo) for tick-level parity, but this runs on
         # every Combined-tab poll and the uncached download rate-limited the
         # server into hangs (2026-08-11). The cache is at most 4h behind
         # (filter cron force-refreshes it), which is fine for a benchmark

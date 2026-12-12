@@ -1,20 +1,20 @@
-"""Alpaca SIP daily closes for equities — the live/validation price source.
+"""Alpaca SIP daily closes for equities — the project's equity price source.
 
-Why Alpaca for equities (2026-10-20; yfinance retired from every live and
-validation path — DATA_SOURCES.md):
+Why Alpaca for equities (2026-10-20 live/validation; 2026-12-11 everything —
+Yahoo is gone from the project, DATA_SOURCES.md):
 - `feed=sip` is the consolidated tape, free tier included for historical
   daily bars; `adjustment=all` is split- and dividend-adjusted. Tested
-  against the yfinance panel on 2026-10-20: median close difference
+  against the old Yahoo panel on 2026-10-20: median close difference
   0.002%, A1's top-15 identical on 44/46 grid dates (Jaccard 0.995), OOS
   Calmar 1.92 vs 1.87. Where the two disagree (WDC, TDG, LEN, FTV: >1%)
-  Alpaca adjusts spin-offs / special dividends as distributions; yfinance
-  doesn't.
+  Alpaca adjusts spin-offs / special dividends as distributions; Yahoo
+  didn't.
 - Explicit symbol in, explicit symbol out — no cross-contamination class.
 - 499 symbols × 2016→ take ~4.5 min at the free-tier limit (200 req/min),
-  deterministic, vs yfinance's 5-45 min with DNS timeouts.
+  deterministic (Yahoo took 5-45 min with DNS timeouts).
 
 History floor: 2016-01-04 (ALPACA_EQUITY_FLOOR). Earlier bars come from
-the one-time banked yfinance segment in data/banked/ (scripts/bank_pre2016.py)
+the one-time banked segments in data/banked/ (scripts/bank_pre2016.py)
 spliced by `splice_banked`.
 
 What still applies: during the session the latest bar is the forming
@@ -43,7 +43,7 @@ MAX_SEAM_DISPERSION = 0.01  # overlap-ratio MAD/median above this = not the same
 
 
 def _alpaca_symbol(sym: str) -> str:
-    """yfinance hyphens → Alpaca dots for share classes (BF-B → BF.B)."""
+    """Dash form → Alpaca dots for share classes (BF-B → BF.B)."""
     return sym.replace("-", ".")
 
 
@@ -77,13 +77,17 @@ def _fetch_symbol(symbol: str, start: str, end: str | None) -> pd.Series | None:
 
 
 def get_equity_closes(
-    symbols: Iterable[str], start: str = ALPACA_EQUITY_FLOOR, end: str | None = None
+    symbols: Iterable[str],
+    start: str = ALPACA_EQUITY_FLOOR,
+    end: str | None = None,
+    min_coverage: float = _MIN_COVERAGE,
 ) -> pd.DataFrame:
-    """Daily adjusted closes, yfinance-shaped: tz-naive ET DatetimeIndex, one
-    column per symbol in yfinance form (BRK-B), settled sessions only (today
-    appears once the session has closed). Symbols Alpaca has no bars for are
-    dropped (logged); fewer than 95% returned raises — a thin panel must
-    never become the shared cache (2026-04-26 lesson)."""
+    """Daily adjusted closes: tz-naive ET DatetimeIndex, one column per symbol
+    in dash form (BRK-B), settled sessions only (today appears once the
+    session has closed). Symbols Alpaca has no bars for are dropped (logged);
+    fewer than `min_coverage` returned raises — a thin panel must never
+    become the shared cache (2026-04-26 lesson). Research event studies,
+    whose universes include delisted names, pass min_coverage=0."""
     from data.trading_dates import drop_unsettled_equity_rows
 
     symbols = list(symbols)
@@ -101,11 +105,12 @@ def get_equity_closes(
         time.sleep(_THROTTLE_S)
     if missing:
         log.warning(f"alpaca equity closes: no bars for {missing}")
-    if len(series) < _MIN_COVERAGE * len(symbols):
+    if len(series) < min_coverage * len(symbols):
         raise RuntimeError(
             f"Alpaca returned {len(series)}/{len(symbols)} symbols — refusing to build a thin panel"
         )
-    df = pd.DataFrame(series).sort_index()
+    df = pd.DataFrame(series, columns=list(series)).sort_index()
+    df.index = pd.DatetimeIndex(df.index)
     df.index.name = "Date"
     return drop_unsettled_equity_rows(df)
 

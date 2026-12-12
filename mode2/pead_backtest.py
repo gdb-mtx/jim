@@ -20,7 +20,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
 
 warnings.filterwarnings("ignore")
 
@@ -28,8 +27,9 @@ DATA_DIR = Path("data/mode2")
 CACHE_PATH = DATA_DIR / "pead_backtest_events.parquet"
 PRICES_CACHE = DATA_DIR / "pead_backtest_prices.parquet"
 
-# How many quarters of earnings to look back
-NUM_QUARTERS = 5
+# How many quarters of earnings to look back (Finnhub's free tier returns 4;
+# the original Yahoo-sourced run used 5)
+NUM_QUARTERS = 4
 # Only include events where we have at least this many trading days after
 MIN_TRADING_DAYS_AFTER = 65
 # Measurement windows (trading days after earnings)
@@ -47,12 +47,31 @@ def get_sp500_tickers() -> list[str]:
 
 
 def fetch_earnings_events(symbols: list[str]) -> pd.DataFrame:
-    """Fetch earnings dates + surprise data for all symbols via yfinance.
+    """Fetch earnings dates + surprise data for all symbols from free sources
+    (2026-12-11; Yahoo before).
+
+    EPS actual/estimate/surprise: Finnhub /stock/earnings (free tier: the
+    last 4 fiscal quarters). Announcement date + timing: the first SEC 8-K
+    with Item 2.02 (results of operations) accepted after each quarter's
+    end — accepted before noon ET → bmo, otherwise amc. Needs
+    FINNHUB_API_KEY and SEC_EDGAR_USER_AGENT in .env.
 
     Returns DataFrame with: symbol, earnings_date, eps_estimate, eps_actual,
     surprise_pct, report_hour (bmo/amc)
     """
-    print(f"Fetching earnings data for {len(symbols)} symbols...")
+    import os
+
+    import requests
+    from dotenv import load_dotenv
+
+    from data.fundamentals import _edgar_headers, _ticker_to_cik
+
+    load_dotenv(".env")
+    finnhub_key = os.environ["FINNHUB_API_KEY"]
+    sec_headers = _edgar_headers()
+    ciks = _ticker_to_cik(sec_headers)
+
+    print(f"Fetching earnings data for {len(symbols)} symbols (Finnhub + SEC EDGAR)...")
     all_events = []
     errors = 0
     start_time = time.time()
@@ -62,29 +81,47 @@ def fetch_earnings_events(symbols: list[str]) -> pd.DataFrame:
             elapsed = time.time() - start_time
             rate = (i + 1) / elapsed
             remaining = (len(symbols) - i - 1) / rate
-            print(f"  {i+1}/{len(symbols)} ({rate:.0f} sym/s, ~{remaining:.0f}s remaining)")
+            print(f"  {i+1}/{len(symbols)} ({rate:.1f} sym/s, ~{remaining:.0f}s remaining)")
 
         try:
-            t = yf.Ticker(sym)
-            ed = t.get_earnings_dates(limit=NUM_QUARTERS * 2)
-            if ed is None or len(ed) == 0:
+            time.sleep(1.05)  # Finnhub free tier: 60 calls/minute
+            r = requests.get("https://finnhub.io/api/v1/stock/earnings",
+                             params={"symbol": sym, "token": finnhub_key}, timeout=30)
+            r.raise_for_status()
+            quarters = [q for q in r.json() if q.get("actual") is not None][:NUM_QUARTERS]
+            cik = ciks.get(sym.upper())
+            if not quarters or not cik:
                 continue
 
-            reported = ed[ed["Reported EPS"].notna()]
-            for idx, row in reported.iterrows():
-                # idx is a timezone-aware datetime
-                earnings_date = idx.tz_localize(None) if idx.tzinfo else idx
-                # Determine if before-market-open or after-market-close
-                hour = earnings_date.hour
-                report_hour = "bmo" if hour < 12 else "amc"
+            time.sleep(0.12)  # SEC fair-access limit: 10 requests/second
+            r = requests.get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json",
+                             headers=sec_headers, timeout=30)
+            r.raise_for_status()
+            recent = r.json()["filings"]["recent"]
+            releases = sorted(
+                pd.Timestamp(accepted).tz_convert("America/New_York").tz_localize(None)
+                for form, items, accepted in zip(recent["form"], recent["items"], recent["acceptanceDateTime"])
+                if form == "8-K" and "2.02" in (items or "")
+            )
 
+            for q in quarters:
+                period_end = pd.Timestamp(q["period"])
+                release = next(
+                    (t for t in releases if period_end < t <= period_end + pd.Timedelta(days=75)), None
+                )
+                if release is None:
+                    continue
+                estimate, actual = q.get("estimate"), q["actual"]
+                surprise = q.get("surprisePercent")
+                if surprise is None and estimate:
+                    surprise = (actual - estimate) / abs(estimate) * 100
                 all_events.append({
                     "symbol": sym,
-                    "earnings_date": earnings_date.normalize(),  # Date only
-                    "eps_estimate": row["EPS Estimate"],
-                    "eps_actual": row["Reported EPS"],
-                    "surprise_pct": row["Surprise(%)"],
-                    "report_hour": report_hour,
+                    "earnings_date": release.normalize(),  # Date only
+                    "eps_estimate": estimate,
+                    "eps_actual": actual,
+                    "surprise_pct": surprise,
+                    "report_hour": "bmo" if release.hour < 12 else "amc",
                 })
         except Exception:
             errors += 1
@@ -102,24 +139,13 @@ def fetch_earnings_events(symbols: list[str]) -> pd.DataFrame:
 
 
 def download_prices(symbols: list[str], start_date: str) -> pd.DataFrame:
-    """Download daily closing prices for all symbols + SPY via yfinance batch."""
+    """Daily adjusted closes for all symbols + SPY from Alpaca SIP."""
+    from data.alpaca_equity_bars import get_equity_closes
+
     # Always include SPY for market-adjusted returns
-    all_symbols = list(set(symbols + ["SPY"]))
-    print(f"Downloading prices for {len(all_symbols)} symbols from {start_date}...")
-    data = yf.download(
-        all_symbols,
-        start=start_date,
-        end=datetime.now().strftime("%Y-%m-%d"),
-        progress=True,
-        threads=True,
-    )
-    # Extract close prices — handle both single and multi-symbol cases
-    if isinstance(data.columns, pd.MultiIndex):
-        prices = data["Close"]
-    else:
-        prices = data[["Close"]]
-        prices.columns = all_symbols[:1]
-    return prices
+    all_symbols = sorted(set(symbols + ["SPY"]))
+    print(f"Downloading prices for {len(all_symbols)} symbols from {start_date} (Alpaca SIP)...")
+    return get_equity_closes(all_symbols, start=start_date, min_coverage=0.0)
 
 
 def calculate_drift(events: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:

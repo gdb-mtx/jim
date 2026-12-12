@@ -3,20 +3,12 @@
 import asyncio
 import logging
 import time
-import warnings
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api.routes import portfolio, orders, ops
 from api.research import strategies, backtests
-
-# Suppress yfinance Timestamp.utcnow() deprecation spam. MUST come after imports — yfinance
-# registers its own filter at import-time and warnings.filterwarnings prepends, so ours must be last.
-warnings.filterwarnings(
-    "ignore",
-    message=r"Timestamp\.utcnow is deprecated.*",
-)
 
 log = logging.getLogger("fire.api")
 

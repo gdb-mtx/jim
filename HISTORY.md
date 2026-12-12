@@ -271,6 +271,21 @@ Still open (none block paper or real-money operation):
   for crypto) silently drops sub-1-share positions; backtest assumes
   fractional. Cumulative impact <0.1% CAGR.
 
+## 2026-12-11 — Yahoo removed from the project; stale-content refreshes rate-limited
+
+The last Yahoo cache (the research ETF panel) lacked Friday's settled bar
+all evening, so every dashboard request found it content-stale and
+re-downloaded it — 25 ETF-panel and 42 VIX downloads per page load, ~1
+CPU-minute per server start (40-80% of a core for ~3 minutes). ETF panel
+→ Alpaca SIP + `data/banked/etf_pre2016.parquet` (frozen pre-2016 slice
+of the last Yahoo cache). A refresh that comes back still stale is reused
+for 5 minutes (`STALE_RETRY_MINUTES`); ETF and VIX refreshes are
+single-flight. Shares outstanding → SEC EDGAR; PEAD earnings → Finnhub +
+SEC 8-K; research price loads → Alpaca; BNB dropped (C11: backtest
+universe = live = 8 coins). ETF strategies' CAGR within 0.1pp (2010+),
+identical OOS; a double page load now costs 1 download and 5.3 s CPU.
+Detail: DATA_SOURCES.md 2026-12-11.
+
 ## 2026-11-30 — Backtest financing charged only on actual borrowing; A1 revalidated
 
 `apply_vol_scaling` charged 5.5%/yr on (scalar − 1), which assumes a

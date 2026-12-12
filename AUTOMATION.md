@@ -34,7 +34,8 @@ thing that fires them changed.
 
 ## Data sources (2026-10-20)
 
-Nothing on a cron or request path reads yfinance any more. The S&P panel,
+Nothing reads Yahoo any more (2026-12-11: the research ETF panel, the last
+holdout, moved to Alpaca + banked history too — DATA_SOURCES.md). The S&P panel,
 SPY and the macro ETFs come from Alpaca SIP daily bars (`data/alpaca_equity_bars.py`);
 VIX/VIX9D/VIX3M from CBOE's CSVs (`data/cboe.py`); crypto from Alpaca
 (`data/alpaca_crypto_bars.py`). Pre-2016 equity history is the one-time

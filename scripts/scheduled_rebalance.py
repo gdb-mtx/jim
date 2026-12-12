@@ -284,7 +284,7 @@ def _main(decision: dict) -> int:
             return 0
 
     # The ranking must come from the grid bar. Refresh once if it's missing
-    # (slow — 5-45 min of yfinance — but inside the window beats a stale book).
+    # (slow — ~5 min of Alpaca bars — but inside the window beats a stale book).
     if not args.dry_run and not cache_has_bar(grid):
         log.warning(f"S&P cache lacks the grid bar {grid} — forcing a refresh inside the window")
         from data.sp500 import download_sp500_prices

@@ -114,7 +114,7 @@ def main() -> int:
         print("No weight data to analyze.")
         return 1
 
-    # Normalize symbol format for Alpaca bars (BTC/USD → BTC-USD for yfinance compat)
+    # Normalize symbol format for Alpaca bars (BTC/USD → BTC-USD, the dash form the caches use)
     # Alpaca bars use the same index format as the weights
     from data.alpaca_crypto_bars import get_crypto_bars
     prices = get_crypto_bars(start=(args.since or "2026-04-01"))

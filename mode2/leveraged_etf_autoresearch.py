@@ -30,7 +30,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
 
 from backtesting.metrics import full_report
 from strategies.portfolio import apply_vol_scaling
@@ -71,7 +70,10 @@ UNIQUE_SECTOR_UNIVERSE = [
     "RETL",  # Retail
 ]
 
-START_DATE = "2010-07-15"  # When RETL starts — ensures all ETFs have data
+# When RETL starts — ensures all ETFs have data. Prices come from Alpaca SIP,
+# whose history starts 2016-01-04, so runs effectively begin there (Yahoo,
+# which reached back to 2010, was removed 2026-12-11).
+START_DATE = "2010-07-15"
 
 
 @dataclass
@@ -116,25 +118,20 @@ def download_leveraged_prices(
     symbols: list[str] | None = None,
     start: str = START_DATE,
 ) -> pd.DataFrame:
-    """Download leveraged ETF prices from yfinance."""
+    """Leveraged ETF daily adjusted closes from Alpaca SIP (2016 onward)."""
+    from data.alpaca_equity_bars import ALPACA_EQUITY_FLOOR, get_equity_closes
+
     if symbols is None:
         symbols = LEVERAGED_UNIVERSE
-    df = yf.download(symbols, start=start, auto_adjust=True, progress=False)
-    if isinstance(df.columns, pd.MultiIndex):
-        prices = df["Close"]
-    else:
-        prices = df[["Close"]]
-        prices.columns = symbols
-    prices = prices.dropna(how="all").ffill(limit=5)
-    return prices
+    prices = get_equity_closes(symbols, start=max(start, ALPACA_EQUITY_FLOOR), min_coverage=0.0)
+    return prices.dropna(how="all").ffill(limit=5)
 
 
 def download_spy_prices(start: str = START_DATE) -> pd.Series:
-    """Download SPY prices for trend filter."""
-    df = yf.download("SPY", start=start, auto_adjust=True, progress=False)
-    if isinstance(df.columns, pd.MultiIndex):
-        return df["Close"]["SPY"].dropna()
-    return df["Close"].dropna()
+    """SPY daily closes for the trend filter (Alpaca SIP + banked history)."""
+    from data.sp500 import download_spy
+
+    return download_spy()["SPY"].loc[start:].dropna()
 
 
 def run_config(prices: pd.DataFrame, spy: pd.Series, cfg: Config) -> Result:

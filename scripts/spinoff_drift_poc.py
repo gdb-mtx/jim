@@ -92,20 +92,14 @@ def harvest_events() -> pd.DataFrame:
 
 
 def fetch_prices(tickers: list[str]) -> pd.DataFrame:
-    import yfinance as yf
+    """Daily adjusted closes from Alpaca SIP (Yahoo removed 2026-12-11)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from data.alpaca_equity_bars import get_equity_closes
 
-    todo = sorted(set(tickers) | set(BENCH))
-    frames = []
-    for i in range(0, len(todo), 100):
-        chunk = todo[i : i + 100]
-        px = yf.download(chunk, start="2021-01-01", progress=False, auto_adjust=True)["Close"]
-        if isinstance(px, pd.Series):
-            px = px.to_frame(chunk[0])
-        frames.append(px)
-    out = pd.concat(frames, axis=1)
-    out = out.loc[:, ~out.columns.duplicated()]
-    out.index = pd.to_datetime(out.index)
-    return out
+    todo = sorted(set(t for t in tickers if t) | set(BENCH))
+    return get_equity_closes(todo, start="2021-01-01", min_coverage=0.0)
 
 
 def event_study(events: pd.DataFrame, px: pd.DataFrame) -> pd.DataFrame:

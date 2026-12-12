@@ -201,8 +201,8 @@ def run_portfolio(
     vol_scaling_params = config.get("vol_scaling_params", {})
 
     # Load data
-    # The ETF panel is yfinance-backed research data (the one yfinance cache
-    # kept, 2026-10-20); load it only when a component strategy trades it.
+    # The ETF panel (Alpaca SIP + banked pre-2016, data/pipeline.py); load it
+    # only when a component strategy trades it.
     etf_prices = None
     if any(sid not in STOCK_STRATEGIES and sid not in CRYPTO_STRATEGIES for sid in weights):
         symbols = EXPANDED_UNIVERSE + ["SHY"]

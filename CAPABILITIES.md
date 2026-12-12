@@ -87,7 +87,7 @@ A1's bootstrap p5 (+14.4%) sits essentially at the 15% CAGR gate — the 5th-per
   - Price staleness guard (re-fetches prices after weight computation; blocks at >2% drift; flags unfetchable symbols as drifted with `reason="unfetchable"`).
   - Sell-before-buy ordering so buys have freed cash.
   - Fractional crypto rounding (8 decimals; Alpaca minimum).
-  - yfinance↔Alpaca ticker translation (hyphens → dots for share classes like BF.B, BRK.B).
+  - Dash-form ↔ Alpaca ticker translation (hyphens → dots for share classes like BF.B, BRK.B).
   - Strategy-weight invariant checks (sums to ≤ the configured vol-scaling cap — 1.5 on the live equity accounts, 1.0 otherwise; no negative weights; loud failure above; margin-account guard on levered targets).
 - **Concurrency safety** ([api/locks.py](api/locks.py)) — `dual_rebalance_lock` combines in-process `asyncio.Lock` and cross-process fcntl file lock in one async context manager. All rebalance entry points (API `/rebalance/execute`, cron-fired `filter_check.py`) serialize through it. Contention returns 409 from the API and `status="locked"` from the cron.
 - **Atomic writes** ([data/pipeline.py:write_parquet_atomic](data/pipeline.py)) — tmp-file + `os.replace` across all 7 live-path parquet writes (ETF cache, SP500, crypto universe, BTC, VIX, snapshot save, snapshot backfill).
@@ -231,7 +231,7 @@ When something looks wrong, `git log --follow <file>` first — file behavior of
 - **Backend port: 8001** (not 8000 — :8000 is reserved for FIREMaster, a sibling project). Frontend: 5174.
 - **Paper-first.** All 4 Alpaca accounts are paper. Real-money graduation has explicit gates (see Status at top).
 - **Commits go to `main` directly.** No feature-branch PRs by default.
-- **Async FastAPI handlers MUST use `asyncio.to_thread()`** for blocking calls (Alpaca API, yfinance, parquet I/O, pandas). Direct blocking calls freeze the event loop.
+- **Async FastAPI handlers MUST use `asyncio.to_thread()`** for blocking calls (Alpaca API, data downloads, parquet I/O, pandas). Direct blocking calls freeze the event loop.
 - **Override flags exist but are loud:** `FIRE_VALIDATION_OVERRIDE=1` logs WARNING and cannot bypass retired status. The friction is intentional.
 - **Stop-and-confirm before any change >50 lines or new file/architecture decision.** This rule has fired multiple times to good effect — see CLAUDE.md "Working with Claude" for the catalog of past slip-ups it codifies.
 
@@ -252,7 +252,7 @@ Everything above is a summary. Primary sources, grouped by what you'd open them 
 - **[VALIDATION.md](VALIDATION.md)** — CAGR-first validation framework, thresholds, gate logic.
 - **[DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md)** — Fly.io migration plan, phased rollout.
 - **[SDD.md](SDD.md)** — Software Design Decisions (patterns, lessons learned).
-- **[DATA_SOURCES.md](DATA_SOURCES.md)** — yfinance pain log + replacement candidates. Becomes load-bearing at Phase 5.
+- **[DATA_SOURCES.md](DATA_SOURCES.md)** — Yahoo pain log, its removal (complete 2026-12-11), and replacement candidates. Becomes load-bearing at Phase 5.
 - **[RATE_VOL_SCOPE.md](docs/research/RATE_VOL_SCOPE.md)** — candidate A4-class strategy scoping.
 
 **Bug catalog + audit trail:**

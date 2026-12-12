@@ -20,10 +20,8 @@ def main():
     # SPY benchmark
     spy_prices = prices["SPY"] if "SPY" in prices.columns else None
     if spy_prices is None:
-        import yfinance as yf
-        spy_prices = yf.download("SPY", start="2025-01-01", auto_adjust=True, progress=False)["Close"]
-        if isinstance(spy_prices, pd.DataFrame):
-            spy_prices = spy_prices.iloc[:, 0]
+        from data.sp500 import download_spy  # Alpaca SIP + banked history
+        spy_prices = download_spy()["SPY"].loc["2025-01-01":]
 
     def spy_fwd(start, days=30):
         idx = spy_prices.index

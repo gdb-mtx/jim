@@ -21,7 +21,7 @@ dependencies = [
     "uvicorn>=0.41.0,<1",
     "vectorbt>=0.28.2,<1",
     "websockets>=10.4,<15",
-    "yfinance>=0.2.58,<1",
+    "beautifulsoup4>=4.14.3,<5",
     "pytest>=8.0.0,<9",
     "watchfiles>=1.2.0,<2",
 ]

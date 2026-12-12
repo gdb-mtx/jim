@@ -62,7 +62,8 @@ PERIODS_PER_YEAR = 252
 
 
 def _load_spy() -> pd.Series:
-    from data.pipeline import download_with_retry, write_parquet_atomic
+    from data.pipeline import write_parquet_atomic
+    from data.sp500 import download_spy
     import time
     cache_path = ROOT / "data" / "raw" / "spy.parquet"
     if cache_path.exists():
@@ -71,7 +72,7 @@ def _load_spy() -> pd.Series:
             df = pd.read_parquet(cache_path)
             if list(df.columns) == ["SPY"]:
                 return df.squeeze()
-    df = download_with_retry(["SPY"], start="2009-01-01", min_coverage_ratio=1.0)
+    df = download_spy().loc["2009-01-01":]
     s = df.iloc[:, 0]
     s.name = "SPY"
     write_parquet_atomic(s.to_frame(), cache_path)

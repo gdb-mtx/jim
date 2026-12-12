@@ -546,7 +546,7 @@ async def data_freshness():
             "latest_bar": latest_bar,
             "missing": False,
         })
-    # Research-only caches (the yfinance ETF panel) never drive the red dot.
+    # Research-only caches (the ETF panel) never drive the red dot.
     any_stale = any(c["stale"] and not c.get("research_only") for c in caches)
     return {"any_stale": any_stale, "caches": caches}
 
@@ -558,7 +558,7 @@ _refresh_in_flight = False
 async def refresh_cache():
     """Refresh all data caches. Fast legs (ETF/VIX/BTC/crypto) force-refresh;
     the S&P 500 leg goes through the normal staleness check because a forced
-    503-ticker re-download costs ~15min under yfinance rate-limits — and the
+    503-ticker re-download costs ~5min at Alpaca's free-tier rate limit — and the
     sp500 refresh lock's double-check lets this call piggyback on any refresh
     that's already running instead of repeating it (2026-08-08 incident:
     a second click doubled a 15-minute download).

@@ -2,11 +2,10 @@
 Crypto Data Pipeline — Price data for crypto momentum strategies.
 
 Caches daily crypto closes to parquet (consistent with data/sp500.py) and
-manages symbol mapping between yfinance format (BTC-USD) and Alpaca format
-(BTC/USD). Since 2026-08-13 the caches are Alpaca-sourced for every bar
-inside a coin's Alpaca listing range, with banked yfinance history filling
+maps symbols between the dash form the caches and strategies use (BTC-USD)
+and Alpaca's slash form (BTC/USD). Every bar inside a coin's Alpaca listing
+range is Alpaca-sourced (since 2026-08-13), with banked history filling
 earlier dates (Alpaca floor 2021+, ragged per coin); settled bars only.
-yfinance remains for the BNB column (best-effort) and the bootstrap path.
 See DATA_SOURCES.md.
 """
 
@@ -15,43 +14,40 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).parent
 
-# 9-coin backtest universe (yfinance); 8-coin live universe excludes BNB (Alpaca non-listing, HISTORY.md C11).
+# 8-coin universe, backtest = live. BNB-USD was dropped 2026-12-11: Alpaca
+# doesn't list it (HISTORY.md C11) and Yahoo, its only feed, is gone.
 CRYPTO_UNIVERSE = [
-    "BTC-USD", "ETH-USD", "SOL-USD", "BNB-USD", "ADA-USD",
+    "BTC-USD", "ETH-USD", "SOL-USD", "ADA-USD",
     "AVAX-USD", "LINK-USD", "DOT-USD", "XRP-USD",
 ]
-LIVE_CRYPTO_UNIVERSE = [s for s in CRYPTO_UNIVERSE if s != "BNB-USD"]
+LIVE_CRYPTO_UNIVERSE = list(CRYPTO_UNIVERSE)
+# Columns older caches/backups still carry; dropped on read, never an error.
+_RETIRED_COINS = ["BNB-USD"]
 
-# yfinance ↔ Alpaca symbol mapping
-YFINANCE_TO_ALPACA = {
-    "BTC-USD": "BTC/USD",
-    "ETH-USD": "ETH/USD",
-    "SOL-USD": "SOL/USD",
-    "BNB-USD": "BNB/USD",
-    "ADA-USD": "ADA/USD",
-    "AVAX-USD": "AVAX/USD",
-    "LINK-USD": "LINK/USD",
-    "DOT-USD": "DOT/USD",
-    "XRP-USD": "XRP/USD",
-}
-ALPACA_TO_YFINANCE = {v: k for k, v in YFINANCE_TO_ALPACA.items()}
+# Dash form ↔ Alpaca slash form
+DASH_TO_ALPACA = {s: s.replace("-", "/") for s in CRYPTO_UNIVERSE}
+ALPACA_TO_DASH = {v: k for k, v in DASH_TO_ALPACA.items()}
 
 
-def to_alpaca_symbol(yf_symbol: str) -> str:
-    """Convert yfinance symbol to Alpaca format. 'BTC-USD' → 'BTC/USD'."""
-    return YFINANCE_TO_ALPACA.get(yf_symbol, yf_symbol.replace("-", "/"))
+def to_alpaca_symbol(symbol: str) -> str:
+    """Dash form to Alpaca form. 'BTC-USD' → 'BTC/USD'."""
+    return DASH_TO_ALPACA.get(symbol, symbol.replace("-", "/"))
 
 
-def to_yfinance_symbol(alpaca_symbol: str) -> str:
-    """Convert Alpaca symbol to yfinance format. 'BTC/USD' → 'BTC-USD'."""
-    return ALPACA_TO_YFINANCE.get(alpaca_symbol, alpaca_symbol.replace("/", "-"))
+def to_dash_symbol(alpaca_symbol: str) -> str:
+    """Alpaca form to dash form. 'BTC/USD' → 'BTC-USD'."""
+    return ALPACA_TO_DASH.get(alpaca_symbol, alpaca_symbol.replace("/", "-"))
+
+
+def _read_cache(path: Path) -> pd.DataFrame:
+    return pd.read_parquet(path).drop(columns=_RETIRED_COINS, errors="ignore")
 
 
 # Alpaca's position list returns crypto symbols without a slash (e.g. `BTCUSD`),
 # but orders and price quotes use the slashed form (`BTC/USD`). This map
 # normalizes the position form to the order form so the rebalance diff engine
 # doesn't treat `BTCUSD` and `BTC/USD` as two different assets.
-_ALPACA_POSITION_TO_ORDER = {s.replace("/", ""): s for s in YFINANCE_TO_ALPACA.values()}
+_ALPACA_POSITION_TO_ORDER = {s.replace("/", ""): s for s in DASH_TO_ALPACA.values()}
 
 
 def normalize_alpaca_position_symbol(symbol: str) -> str:
@@ -65,10 +61,10 @@ def normalize_alpaca_position_symbol(symbol: str) -> str:
 def _drop_unsettled(df: pd.DataFrame) -> pd.DataFrame:
     """Drop today's forming bar and any future-dated rows (UTC-day basis).
 
-    The cache stores settled bars only (since 2026-08-13). Both Alpaca and
-    yfinance include the current UTC day's partial bar in responses; a
-    partial written to the cache becomes a wrong "settled" value forever
-    (the C9 contamination class).
+    The cache stores settled bars only (since 2026-08-13). Alpaca includes
+    the current UTC day's partial bar in responses; a partial written to
+    the cache becomes a wrong "settled" value forever (the C9 contamination
+    class).
     """
     today_utc = pd.Timestamp.now(tz="UTC").normalize().tz_localize(None)
     return df.loc[df.index < today_utc]
@@ -81,17 +77,15 @@ def download_crypto_prices(
     force_refresh: bool = False,
 ) -> pd.DataFrame:
     """Daily crypto close prices: Alpaca-sourced where Alpaca has bars,
-    banked yfinance history everywhere else (see DATA_SOURCES.md 2026-08-13).
+    banked history everywhere else (see DATA_SOURCES.md 2026-08-13).
 
     On refresh, every bar inside a coin's Alpaca listing range is (re)written
     from Alpaca — self-healing, settled bars only. Dates before a coin's
-    Alpaca listing keep the banked yfinance values already in the cache.
-    BNB (not listed on Alpaca) appends best-effort from yfinance and never
-    blocks the refresh. yfinance is only load-bearing on the bootstrap path
-    (cache missing/corrupt → pre-Alpaca history must be re-downloaded).
+    Alpaca listing keep the banked values already in the cache, which can't
+    be re-downloaded: a missing/corrupt cache is restored from backup.
 
     Args:
-        symbols: List of yfinance tickers (default: CRYPTO_UNIVERSE)
+        symbols: Dash-form tickers (default: CRYPTO_UNIVERSE)
         start: Start date
         end: End date (None = today)
 
@@ -117,7 +111,7 @@ def download_crypto_prices(
     if not force_refresh and cache_path.exists():
         age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
         if age_hours < max_age_hours:
-            prices = pd.read_parquet(cache_path)
+            prices = _read_cache(cache_path)
             # Schema check — cache must only contain tickers from the
             # crypto universe. 2026-04-22 corruption left [XLE, ^VIX] here
             # from concurrent-download cross-contamination; a read-time
@@ -131,8 +125,8 @@ def download_crypto_prices(
                     f"— refreshing"
                 )
             else:
-                from data.pipeline import content_is_stale
-                if content_is_stale(prices, asset_class="crypto"):
+                from data.pipeline import content_is_stale, refreshed_recently
+                if content_is_stale(prices, asset_class="crypto") and not refreshed_recently(cache_path):
                     print("Crypto cache content is stale — refreshing")
                 else:
                     present = [s for s in symbols if s in prices.columns]
@@ -161,14 +155,14 @@ def download_crypto_prices(
     # listing floors are ragged, e.g. ADA relisted 2026-02, XRP 2024-01).
     banked = pd.DataFrame()
     if cache_path.exists():
-        old = pd.read_parquet(cache_path)
+        old = _read_cache(cache_path)
         if len(old) > 0 and not (set(old.columns) - set(CRYPTO_UNIVERSE)):
             banked = _drop_unsettled(old)
 
     if len(banked) == 0:
         raise RuntimeError(
             f"{cache_path} missing/corrupt — the pre-Alpaca crypto history is banked "
-            f"in this file (yfinance retired 2026-10-20); restore it from backup."
+            f"in this file and can't be re-downloaded; restore it from backup."
         )
 
     print(f"Refreshing crypto cache from Alpaca ({len(LIVE_CRYPTO_UNIVERSE)} coins) over banked history...")
@@ -179,18 +173,15 @@ def download_crypto_prices(
             f"Alpaca returned no bars for {sorted(missing)} — refusing to write crypto cache"
         )
 
-    # BNB (no Alpaca listing, HISTORY.md C11) is frozen at its banked history
-    # since 2026-10-20 — yfinance is gone from every live/validation path.
-    bnb = pd.DataFrame()
-    # Precedence: Alpaca > fresh BNB > banked. combine_first aligns on the
-    # union index, so per-coin Alpaca listing gaps fall through to banked.
-    prices = alpaca.combine_first(bnb).combine_first(banked) if len(bnb) else alpaca.combine_first(banked)
+    # Precedence: Alpaca > banked. combine_first aligns on the union index,
+    # so per-coin Alpaca listing gaps fall through to banked.
+    prices = alpaca.combine_first(banked)
     prices = prices.sort_index().ffill(limit=3)
     prices.index.name = "Date"
 
     print(f"Date range: {prices.index[0].date()} to {prices.index[-1].date()} ({prices.shape[1]} coins)")
 
-    # Plausibility guard. Columns without a band (most of the 9-coin universe)
+    # Plausibility guard. Columns without a band (most of the universe)
     # pass silently; BTC-USD / ETH-USD raise loudly if wrong.
     assert_plausible_df(prices)
 
@@ -211,7 +202,7 @@ def download_btc_prices(
 
     Args:
         start: Start date (needs history for 200-day MA warmup)
-        force_refresh: If True, skip cache read and re-fetch from yfinance.
+        force_refresh: If True, skip cache read and re-fetch from Alpaca.
             Used by filter_check.py so the BTC filter is never evaluated on
             a stale cached price.
 
@@ -251,8 +242,8 @@ def download_btc_prices(
                 except PlausibilityError as e:
                     print(f"BTC cache failed plausibility ({e}) — refreshing")
                 else:
-                    from data.pipeline import content_is_stale
-                    if content_is_stale(cached_df, asset_class="crypto"):
+                    from data.pipeline import content_is_stale, refreshed_recently
+                    if content_is_stale(cached_df, asset_class="crypto") and not refreshed_recently(cache_path):
                         print("BTC cache content is stale — refreshing")
                     else:
                         print(f"Loaded BTC prices from cache: {len(btc)} rows")
@@ -274,7 +265,7 @@ def download_btc_prices(
     if len(banked) == 0:
         raise RuntimeError(
             f"{cache_path} missing/corrupt — the pre-2021 BTC history is banked in this "
-            f"file (yfinance retired 2026-10-20); restore it from backup."
+            f"file and can't be re-downloaded; restore it from backup."
         )
 
     print("Refreshing BTC cache from Alpaca over banked history...")

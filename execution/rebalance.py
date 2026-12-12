@@ -24,7 +24,7 @@ from data.alpaca_crypto_bars import get_crypto_bars, get_btc_bars
 
 
 def to_alpaca_equity_symbol(sym: str) -> str:
-    """yfinance hyphens → Alpaca dots for share classes (BF-B → BF.B)."""
+    """Dash form → Alpaca dots for share classes (BF-B → BF.B)."""
     return sym.replace("-", ".")
 
 
@@ -157,7 +157,7 @@ def _get_crypto_strategy_signals(
     signals = strategy.generate_signals(crypto_prices)
 
     latest = signals.iloc[-1]
-    # Convert yfinance symbols to Alpaca symbols
+    # Convert dash-form symbols to Alpaca symbols
     return {to_alpaca_symbol(sym): w for sym, w in latest.items() if abs(w) > 1e-6}
 
 

@@ -1,16 +1,33 @@
-"""yfinance data download + parquet caching."""
+"""Shared price-cache helpers and the ETF-universe panel.
+
+The ETF panel (`download_and_cache`, cache `etf_prices`) is Alpaca SIP from
+2016 spliced onto the frozen pre-2016 segment in data/banked/ — the same
+source and splice as the S&P panel and the SPY filter. Yahoo (yfinance) is
+gone from the project as of 2026-12-11 (DATA_SOURCES.md).
+"""
 
 import os
 import threading
 import time
-import pandas as pd
-import yfinance as yf
 from pathlib import Path
+
+import pandas as pd
 
 DATA_DIR = Path(__file__).parent
 
-# Serialize yfinance: concurrent yf.download shares mutable globals and can cross-contaminate payloads.
-_YFINANCE_LOCK = threading.Lock()
+ETF_CACHE_FLOOR = "2005-01-01"
+ETF_BANKED = DATA_DIR / "banked" / "etf_pre2016.parquet"
+
+# A refresh that comes back still content-stale means the source hasn't
+# published the last session yet (CBOE's evening VIX file, Alpaca's 15-minute
+# SIP delay right after the close). Re-downloading on every call can't change
+# that: on 2026-12-11 one dashboard page load re-downloaded the ETF panel 25x
+# and VIX 42x — about a CPU-minute per server start. A cache written less than
+# this long ago is reused; the first caller after the window tries again.
+STALE_RETRY_MINUTES = 5
+
+# One ETF-panel refresh at a time; callers that waited re-read what it wrote.
+_REFRESH_LOCK = threading.Lock()
 
 
 def write_parquet_atomic(df: pd.DataFrame, path: Path | str) -> None:
@@ -22,123 +39,45 @@ def write_parquet_atomic(df: pd.DataFrame, path: Path | str) -> None:
     os.replace(tmp, path)
 
 
-def download_with_retry(
-    symbols: list[str],
-    start: str,
-    end: str | None = None,
-    *,
-    interval: str = "1d",
-    max_retries: int = 3,
-    min_coverage_ratio: float = 0.5,
-) -> pd.DataFrame:
-    """Download adjusted closes with 3× exponential-backoff retry. Raises on persistent failure."""
-    if not symbols:
-        raise ValueError("symbols list is empty")
-
-    requested = set(symbols)
-
-    last_err: Exception | None = None
-    for attempt in range(1, max_retries + 1):
-        try:
-            with _YFINANCE_LOCK:
-                df = yf.download(
-                    symbols,
-                    start=start,
-                    end=end,
-                    interval=interval,
-                    auto_adjust=True,
-                    progress=False,
-                )
-            if isinstance(df.columns, pd.MultiIndex):
-                prices = df["Close"]
-            else:
-                prices = df[["Close"]]
-                prices.columns = symbols
-
-            extras = set(prices.columns) - requested
-            if extras:
-                raise RuntimeError(
-                    f"yfinance returned unexpected tickers: requested="
-                    f"{sorted(symbols)}, got={sorted(prices.columns)}, "
-                    f"extras={sorted(extras)}"
-                )
-
-            # yfinance silently drops failed tickers mid-batch. Retry just the missing ones.
-            missing = requested - set(prices.columns)
-            if missing and len(missing) < len(symbols):
-                print(
-                    f"  yfinance silently dropped {len(missing)}/{len(symbols)} "
-                    f"tickers; retrying just those: {sorted(missing)}"
-                )
-                with _YFINANCE_LOCK:
-                    fill_df = yf.download(
-                        list(missing),
-                        start=start,
-                        end=end,
-                        interval=interval,
-                        auto_adjust=True,
-                        progress=False,
-                    )
-                if isinstance(fill_df.columns, pd.MultiIndex):
-                    fill_prices = fill_df["Close"]
-                else:
-                    fill_prices = fill_df[["Close"]]
-                    fill_prices.columns = list(missing)
-                fill_extras = set(fill_prices.columns) - missing
-                if fill_extras:
-                    raise RuntimeError(
-                        f"missing-ticker retry returned unexpected columns: "
-                        f"requested={sorted(missing)}, got={sorted(fill_prices.columns)}"
-                    )
-                recovered = sorted(set(fill_prices.columns) & missing)
-                if recovered:
-                    print(f"  recovered {len(recovered)}/{len(missing)}: {recovered}")
-                    prices = pd.concat([prices, fill_prices], axis=1)
-                still_missing = missing - set(fill_prices.columns)
-                if still_missing:
-                    print(
-                        f"  {len(still_missing)} ticker(s) absent on retry "
-                        f"(likely legitimate): {sorted(still_missing)}"
-                    )
-
-            coverage = prices.shape[1] / len(symbols)
-            if coverage < min_coverage_ratio:
-                raise RuntimeError(
-                    f"coverage {prices.shape[1]}/{len(symbols)} below "
-                    f"min_coverage_ratio={min_coverage_ratio}"
-                )
-            prices = prices.dropna(how="all")
-            if len(prices) == 0:
-                raise RuntimeError(
-                    f"download returned 0 rows for {len(symbols)} symbols "
-                    f"(likely no internet or yfinance outage)"
-                )
-            return prices
-        except Exception as e:
-            last_err = e
-            print(f"  download attempt {attempt}/{max_retries} failed: {e}")
-            if attempt < max_retries:
-                time.sleep(2 ** attempt)  # 2s, 4s, 8s
-
-    raise RuntimeError(
-        f"download failed after {max_retries} retries for {len(symbols)} symbols: {last_err}"
-    )
+def refreshed_recently(path: Path | str, minutes: float = STALE_RETRY_MINUTES) -> bool:
+    """True when `path` was written less than `minutes` ago (see STALE_RETRY_MINUTES)."""
+    try:
+        return (time.time() - Path(path).stat().st_mtime) < minutes * 60
+    except FileNotFoundError:
+        return False
 
 
 def download_prices(
     symbols: list[str],
-    start: str = "2005-01-01",
+    start: str = ETF_CACHE_FLOOR,
     end: str | None = None,
-    interval: str = "1d",
 ) -> pd.DataFrame:
-    """Download adjusted closes; retries on transient yfinance failure."""
-    return download_with_retry(symbols, start=start, end=end, interval=interval)
+    """Daily adjusted closes: Alpaca SIP from 2016, with the banked pre-2016
+    segment spliced on for the symbols it holds (the ETF universe). Other
+    symbols start at the Alpaca floor."""
+    from data.alpaca_equity_bars import ALPACA_EQUITY_FLOOR, get_equity_closes, splice_banked
+    from data.sp500 import BANKED_OVERLAP_END
+
+    if not symbols:
+        raise ValueError("symbols list is empty")
+    prices = get_equity_closes(symbols, start=ALPACA_EQUITY_FLOOR, end=end)
+    if start < ALPACA_EQUITY_FLOOR:
+        if not ETF_BANKED.exists():
+            raise RuntimeError(
+                f"{ETF_BANKED} missing — pre-2016 ETF history is banked once "
+                f"(scripts/bank_pre2016.py); restore it from backup."
+            )
+        banked = pd.read_parquet(ETF_BANKED)
+        held = [s for s in symbols if s in banked.columns]
+        if held:
+            prices = splice_banked(banked[held], prices, BANKED_OVERLAP_END)
+    return prices.loc[start:]
 
 
 def content_is_stale(df: pd.DataFrame, asset_class: str = "equity") -> bool:
     """True when the latest settled bar is older than expected.
 
-    Catches yfinance publishing delays where the cache file is mtime-fresh
+    Catches source publishing delays where the cache file is mtime-fresh
     but the actual data has a gap (the C10 pattern).
 
     crypto (24/7): latest settled bar should be >= yesterday UTC.
@@ -171,39 +110,45 @@ def content_is_stale(df: pd.DataFrame, asset_class: str = "equity") -> bool:
 
 def download_and_cache(
     symbols: list[str],
-    start: str = "2005-01-01",
+    start: str = ETF_CACHE_FLOOR,
     end: str | None = None,
     cache_name: str = "prices",
     max_age_hours: int = 16,
     force_refresh: bool = False,
 ) -> pd.DataFrame:
-    """Download prices with parquet cache. force_refresh skips read but still writes on success."""
-    import time
-
+    """Prices with a parquet cache. force_refresh skips read but still writes on success."""
     cache_path = DATA_DIR / "raw" / f"{cache_name}.parquet"
 
-    if not force_refresh and cache_path.exists():
-        age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
-        if age_hours < max_age_hours:
-            cached = pd.read_parquet(cache_path)
-            # Extra columns = prior bad write (concurrent-download contamination); treat as corrupt.
-            extras = set(cached.columns) - set(symbols)
-            if len(cached) == 0:
-                print(f"Cache {cache_path.name} has 0 rows — refreshing")
-            elif extras:
-                print(
-                    f"Cache {cache_path.name} has unexpected columns "
-                    f"{sorted(extras)} — refreshing"
-                )
-            elif cached.index[0] > pd.Timestamp("2005-01-01") + pd.Timedelta(days=7):
-                # A truncated frame already on disk must not live out its TTL.
-                print(f"Cache {cache_path.name} starts {cached.index[0].date()} (floor 2005) — truncated, refreshing")
-            elif all(s in cached.columns for s in symbols):
-                if content_is_stale(cached):
-                    print(f"Cache {cache_path.name} content is stale — refreshing")
-                else:
-                    print(f"Loaded {len(cached)} rows from cache: {cache_path}")
-                    return cached[symbols]
+    def from_cache(note: str = "") -> pd.DataFrame | None:
+        if not cache_path.exists():
+            return None
+        if (time.time() - cache_path.stat().st_mtime) / 3600 >= max_age_hours:
+            return None
+        cached = pd.read_parquet(cache_path)
+        # Extra columns = prior bad write (concurrent-download contamination); treat as corrupt.
+        extras = set(cached.columns) - set(symbols)
+        if len(cached) == 0:
+            print(f"Cache {cache_path.name} has 0 rows — refreshing{note}")
+        elif extras:
+            print(f"Cache {cache_path.name} has unexpected columns {sorted(extras)} — refreshing{note}")
+        elif cached.index[0] > pd.Timestamp(ETF_CACHE_FLOOR) + pd.Timedelta(days=7):
+            # A truncated frame already on disk must not live out its TTL.
+            print(f"Cache {cache_path.name} starts {cached.index[0].date()} (floor 2005) — truncated, refreshing{note}")
+        elif all(s in cached.columns for s in symbols):
+            if not content_is_stale(cached):
+                print(f"Loaded {len(cached)} rows from cache: {cache_path}{note}")
+                return cached[symbols]
+            if refreshed_recently(cache_path):
+                print(f"Cache {cache_path.name} lacks the last session but was refreshed "
+                      f"<{STALE_RETRY_MINUTES} min ago (source not published yet) — reusing{note}")
+                return cached[symbols]
+            print(f"Cache {cache_path.name} content is stale — refreshing{note}")
+        return None
+
+    if not force_refresh:
+        hit = from_cache()
+        if hit is not None:
+            return hit
 
     # end-bounded requests bypass the cache write — a right-truncated frame
     # must never become the shared cache.
@@ -211,27 +156,31 @@ def download_and_cache(
         print(f"Downloading {len(symbols)} symbols from {start} to {end} (no cache write)...")
         return download_prices(symbols, start=start, end=end)
 
-    # Download from the floor of (caller start, 2005) so a short-lookback
-    # caller can never truncate the shared cache for everyone else.
-    # 2026-08-10: the Monday scorecard cron's run_portfolio(start≈2023) hit
-    # a TTL-expired etf_prices and rewrote it as 903 rows (was 5420 from
-    # 2005); every 2010-start backtest then silently ran on 2023+ data.
-    # ISO date strings compare correctly as strings. Callers already receive
-    # the full frame on cache hits (the `start` param was never a slice), so
-    # returning full history on the download path matches existing behavior.
-    dl_start = min(start, "2005-01-01")
-    print(f"Downloading {len(symbols)} symbols from {dl_start}...")
-    prices = download_prices(symbols, start=dl_start, end=None)
+    with _REFRESH_LOCK:
+        if not force_refresh:
+            hit = from_cache(" (after waiting on refresh)")
+            if hit is not None:
+                return hit
 
-    from data.plausibility import assert_plausible_df
-    assert_plausible_df(prices)
+        # Download from the floor of (caller start, 2005) so a short-lookback
+        # caller can never truncate the shared cache for everyone else.
+        # 2026-08-10: the Monday scorecard cron's run_portfolio(start≈2023) hit
+        # a TTL-expired etf_prices and rewrote it as 903 rows (was 5420 from
+        # 2005); every 2010-start backtest then silently ran on 2023+ data.
+        # Callers receive the full frame on cache hits too (`start` was never
+        # a slice), so the download path returns full history as well.
+        dl_start = min(start, ETF_CACHE_FLOOR)
+        print(f"Downloading {len(symbols)} symbols from Alpaca SIP + banked history ({dl_start}+)...")
+        prices = download_prices(symbols, start=dl_start)
 
-    from data.trading_dates import drop_unsettled_equity_rows
-    prices = drop_unsettled_equity_rows(prices)
-    write_parquet_atomic(prices, cache_path)
-    print(f"Cached {len(prices)} rows to: {cache_path}")
+        from data.plausibility import assert_plausible_df
+        assert_plausible_df(prices)
 
-    return prices
+        from data.trading_dates import drop_unsettled_equity_rows
+        prices = drop_unsettled_equity_rows(prices)
+        write_parquet_atomic(prices, cache_path)
+        print(f"Cached {len(prices)} rows to: {cache_path}")
+        return prices
 
 
 def get_returns(prices: pd.DataFrame, periods: int = 1) -> pd.DataFrame:

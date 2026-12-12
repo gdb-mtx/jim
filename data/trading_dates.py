@@ -70,7 +70,7 @@ LIVE_CLOCK_START = "2026-09-21"
 def equity_session_closed_today() -> bool:
     """True once today's regular session has closed (16:05 ET or later,
     weekends included). Equity caches drop today's row when this is False:
-    yfinance serves the current session's forming bar as a daily row, and
+    price sources serve the current session's forming bar as a daily row, and
     a cache written mid-session would carry a 3 PM price as a "close" for
     up to 24h (C9's partial-bar class, equities edition — 2026-09-25)."""
     now = datetime.now(ET)

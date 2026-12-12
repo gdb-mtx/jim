@@ -23,8 +23,9 @@ from pathlib import Path
 DATA_DIR = Path(__file__).parent
 logger = logging.getLogger(__name__)
 
-# Single-flight refresh: prevents concurrent callers from interleaving batches and triggering Yahoo 429s.
+# Single-flight refreshes: concurrent callers wait, then re-read what the one refresh wrote.
 _SP500_REFRESH_LOCK = threading.Lock()
+_VIX_REFRESH_LOCK = threading.Lock()
 
 # Canonical floor for the shared S&P cache. Every write downloads from here
 # regardless of the caller's `start`, and a cached frame starting later is
@@ -33,7 +34,7 @@ _SP500_REFRESH_LOCK = threading.Lock()
 # every validation/scorecard/backtest then ran on 2024+ data. Same class as
 # the 2026-08-10 etf_prices incident (fixed in download_and_cache).
 SP500_CACHE_FLOOR = "2010-01-01"
-# Last day of the banked yfinance segment's overlap with Alpaca (splice window).
+# Last day of the banked pre-2016 segment's overlap with Alpaca (splice window).
 BANKED_OVERLAP_END = "2016-03-31"
 
 
@@ -129,12 +130,14 @@ def download_sp500_prices(
         elif _is_truncated(prices):
             print(f"S&P 500 cache starts {prices.index[0].date()} (floor {SP500_CACHE_FLOOR}) — truncated, refreshing")
         else:
-            from data.pipeline import content_is_stale
-            if content_is_stale(prices):
-                print("S&P 500 cache content is stale — refreshing")
-            else:
+            from data.pipeline import content_is_stale, refreshed_recently
+            if not content_is_stale(prices):
                 print(f"Loaded S&P 500 prices from cache: {prices.shape[0]} rows, {prices.shape[1]} stocks")
                 return prices
+            if refreshed_recently(cache_path):
+                print("S&P 500 cache lacks the last session but was refreshed minutes ago — reusing")
+                return prices
+            print("S&P 500 cache content is stale — refreshing")
 
     # Serialize refresh + double-checked re-read after lock release.
     with _SP500_REFRESH_LOCK:
@@ -145,12 +148,11 @@ def download_sp500_prices(
             elif _is_truncated(prices):
                 print("S&P 500 cache is truncated — refreshing (after waiting on lock)")
             else:
-                from data.pipeline import content_is_stale
-                if content_is_stale(prices):
-                    print("S&P 500 cache content is stale — refreshing (after waiting on lock)")
-                else:
+                from data.pipeline import content_is_stale, refreshed_recently
+                if not content_is_stale(prices) or refreshed_recently(cache_path):
                     print(f"Loaded S&P 500 prices from cache (after waiting on refresh): {prices.shape[0]} rows, {prices.shape[1]} stocks")
                     return prices
+                print("S&P 500 cache content is stale — refreshing (after waiting on lock)")
 
         if cache_path.exists():
             age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
@@ -161,16 +163,15 @@ def download_sp500_prices(
             tickers = tickers[:max_tickers]
 
         # Alpaca SIP from the 2016 floor, spliced onto the one-time banked
-        # yfinance segment (data/banked/, scripts/bank_pre2016.py). The full
+        # pre-2016 segment (data/banked/, scripts/bank_pre2016.py). The full
         # Alpaca range is re-pulled every refresh because adjusted closes are
         # re-based by every dividend — a partial append would mix bases.
-        # 2026-10-20: yfinance retired from this path (DATA_SOURCES.md).
         from data.alpaca_equity_bars import ALPACA_EQUITY_FLOOR, get_equity_closes, splice_banked
         banked_path = DATA_DIR / "banked" / "sp500_pre2016.parquet"
         if not banked_path.exists():
             raise RuntimeError(
-                f"{banked_path} missing — pre-2016 history is banked once from a trusted "
-                f"yfinance cache (scripts/bank_pre2016.py); restore it from backup."
+                f"{banked_path} missing — pre-2016 history is banked once "
+                f"(scripts/bank_pre2016.py); restore it from backup."
             )
         print(f"Downloading {len(tickers)} S&P 500 stocks from Alpaca SIP ({ALPACA_EQUITY_FLOOR}+)...")
         fresh = get_equity_closes(tickers, start=ALPACA_EQUITY_FLOOR, end=end)
@@ -183,7 +184,7 @@ def download_sp500_prices(
         good_stocks = coverage[coverage >= min_coverage].index
         prices = prices[good_stocks].dropna(how="all")
 
-        # Forward-fill small gaps (weekends, holidays already handled by yfinance)
+        # Forward-fill small gaps (the index already holds trading days only)
         prices = prices.ffill(limit=5)
 
         print(f"Final universe: {prices.shape[1]} stocks with {min_coverage:.0%}+ coverage")
@@ -211,92 +212,105 @@ def download_sp500_prices(
 def download_vix(
     start: str = "2005-01-01", force_refresh: bool = False
 ) -> pd.Series:
-    """Download VIX index for regime detection.
+    """Download VIX index for regime detection (CBOE's own CSV).
 
     Args:
         start: Start date
-        force_refresh: If True, skip cache read and re-fetch from yfinance.
+        force_refresh: If True, skip cache read and re-fetch from CBOE.
 
     Returns:
         Series of VIX closing values
     """
-    import time
-
     cache_path = DATA_DIR / "raw" / "vix.parquet"
     max_age_hours = 16
 
-    if not force_refresh and cache_path.exists():
+    def from_cache(note: str = "") -> pd.Series | None:
+        if not cache_path.exists():
+            return None
         age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
-        if age_hours < max_age_hours:
-            cached_df = pd.read_parquet(cache_path)
-            # Schema check — file must contain exactly the renamed VIX column.
-            if len(cached_df) == 0:
-                print("VIX cache has 0 rows — refreshing")
-            elif list(cached_df.columns) != ["VIX"]:
-                print(
-                    f"VIX cache has unexpected columns {list(cached_df.columns)} "
-                    f"— refreshing"
-                )
-            else:
-                vix = cached_df.squeeze()
-                # Read-time plausibility check — catches silent cache corruption.
-                # File stores name="VIX" but bands are keyed on "^VIX".
-                from data.plausibility import assert_plausible, PlausibilityError
-                try:
-                    vix_check = vix.copy()
-                    vix_check.name = "^VIX"
-                    assert_plausible(vix_check, "^VIX")
-                except PlausibilityError as e:
-                    print(f"VIX cache failed plausibility ({e}) — refreshing")
-                else:
-                    from data.pipeline import content_is_stale
-                    if content_is_stale(cached_df):
-                        print("VIX cache content is stale — refreshing")
-                    else:
-                        print(f"Loaded VIX from cache: {len(vix)} rows")
-                        return vix
-        else:
+        if age_hours >= max_age_hours:
             print(f"VIX cache is {age_hours:.1f}h old (>{max_age_hours}h) — refreshing...")
+            return None
+        cached_df = pd.read_parquet(cache_path)
+        # Schema check — file must contain exactly the renamed VIX column.
+        if len(cached_df) == 0:
+            print(f"VIX cache has 0 rows — refreshing{note}")
+            return None
+        if list(cached_df.columns) != ["VIX"]:
+            print(f"VIX cache has unexpected columns {list(cached_df.columns)} — refreshing{note}")
+            return None
+        vix = cached_df.squeeze()
+        # Read-time plausibility check — catches silent cache corruption.
+        # File stores name="VIX" but bands are keyed on "^VIX".
+        from data.plausibility import assert_plausible, PlausibilityError
+        try:
+            vix_check = vix.copy()
+            vix_check.name = "^VIX"
+            assert_plausible(vix_check, "^VIX")
+        except PlausibilityError as e:
+            print(f"VIX cache failed plausibility ({e}) — refreshing{note}")
+            return None
+        from data.pipeline import content_is_stale, refreshed_recently
+        if not content_is_stale(cached_df):
+            print(f"Loaded VIX from cache: {len(vix)} rows{note}")
+            return vix
+        if refreshed_recently(cache_path):
+            print(f"VIX cache lacks the last session but was refreshed minutes ago "
+                  f"(CBOE not published yet) — reusing{note}")
+            return vix
+        print(f"VIX cache content is stale — refreshing{note}")
+        return None
 
-    print("Downloading VIX data...")
-    from data.pipeline import write_parquet_atomic
-    from data.plausibility import assert_plausible
-    from data.cboe import fetch_cboe_index
-    # CBOE's own CSV — the primary publisher; yfinance republished it (2026-10-20).
-    vix = fetch_cboe_index("VIX").loc[start:]
-    vix.name = "^VIX"  # keep ticker name for plausibility lookup
+    if not force_refresh:
+        vix = from_cache()
+        if vix is not None:
+            return vix
 
-    # Plausibility guard. VIX band 5-100; anything outside is yfinance garbage.
-    assert_plausible(vix, "^VIX")
+    with _VIX_REFRESH_LOCK:
+        if not force_refresh:
+            vix = from_cache(" (after waiting on refresh)")
+            if vix is not None:
+                return vix
 
-    vix.name = "VIX"  # restore display name for downstream consumers
-    vix_df = vix.to_frame()
-    from data.trading_dates import drop_unsettled_equity_rows
-    vix_df = drop_unsettled_equity_rows(vix_df)
-    write_parquet_atomic(vix_df, cache_path)
-    print(f"Cached VIX: {len(vix)} rows")
+        print("Downloading VIX data...")
+        from data.pipeline import write_parquet_atomic
+        from data.plausibility import assert_plausible
+        from data.cboe import fetch_cboe_index
+        # CBOE's own CSV — the primary publisher.
+        vix = fetch_cboe_index("VIX").loc[start:]
+        vix.name = "^VIX"  # keep ticker name for plausibility lookup
 
-    return vix
+        # Plausibility guard. VIX band 5-100; anything outside is bad data.
+        assert_plausible(vix, "^VIX")
+
+        vix.name = "VIX"  # restore display name for downstream consumers
+        vix_df = vix.to_frame()
+        from data.trading_dates import drop_unsettled_equity_rows
+        vix_df = drop_unsettled_equity_rows(vix_df)
+        write_parquet_atomic(vix_df, cache_path)
+        print(f"Cached VIX: {len(vix)} rows")
+
+        return vix
 
 
 def download_spy(force_refresh: bool = False) -> pd.DataFrame:
     """SPY daily closes for the 200d trend filter — single-column frame
     (`SPY`), cache `spy_filter.parquet`, 16h TTL + settled-session content
-    check. Alpaca SIP from 2016 spliced onto the banked yfinance segment
+    check. Alpaca SIP from 2016 spliced onto the banked pre-2016 segment
     (2005-2016). Replaces `download_and_cache(["SPY"], cache_name="spy_filter")`
     at every live/validation call site (2026-10-20). Live code may still
     overlay the latest Alpaca price on the last row (compute_spy_trend_filter).
     """
-    import time
-
     cache_path = DATA_DIR / "raw" / "spy_filter.parquet"
     max_age_hours = 16
     if not force_refresh and cache_path.exists():
         age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
         if age_hours < max_age_hours:
             cached = pd.read_parquet(cache_path)
-            from data.pipeline import content_is_stale
-            if len(cached) > 0 and list(cached.columns) == ["SPY"] and not content_is_stale(cached):
+            from data.pipeline import content_is_stale, refreshed_recently
+            if len(cached) > 0 and list(cached.columns) == ["SPY"] and (
+                not content_is_stale(cached) or refreshed_recently(cache_path)
+            ):
                 return cached
             print("SPY cache stale/invalid — refreshing")
         else:

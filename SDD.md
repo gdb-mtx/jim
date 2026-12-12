@@ -120,7 +120,7 @@ Prefer the first approach for data that's always visible. Reserve independent po
 
 ### Async Endpoints with Blocking Dependencies
 
-**Never call blocking functions directly from `async def` endpoints.** FastAPI runs `async def` handlers on the main event loop. If a handler calls a synchronous function that does network I/O (Alpaca API, yfinance), file I/O (parquet, JSON), or heavy computation (pandas, numpy), the entire server blocks — no other request can be served until it returns.
+**Never call blocking functions directly from `async def` endpoints.** FastAPI runs `async def` handlers on the main event loop. If a handler calls a synchronous function that does network I/O (Alpaca API, data downloads), file I/O (parquet, JSON), or heavy computation (pandas, numpy), the entire server blocks — no other request can be served until it returns.
 
 This is invisible during development because each endpoint works fine in isolation. It only surfaces under concurrent load (e.g., the dashboard polling 5 endpoints simultaneously while a rebalance downloads 451 stock prices). The symptom: the server appears hung, CPU spins, and the frontend shows "API not connected."
 

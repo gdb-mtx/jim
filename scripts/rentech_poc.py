@@ -72,8 +72,9 @@ GATE_OOS_IS_RATIO = 0.70
 
 
 def _load_spy() -> pd.Series:
-    """Load SPY price series from yfinance via the pipeline helper."""
-    from data.pipeline import download_with_retry, write_parquet_atomic
+    """Load SPY daily closes (data.sp500.download_spy: Alpaca SIP + banked history)."""
+    from data.pipeline import write_parquet_atomic
+    from data.sp500 import download_spy
     import time
 
     cache_path = ROOT / "data" / "raw" / "spy.parquet"
@@ -85,8 +86,8 @@ def _load_spy() -> pd.Series:
                 print(f"Loaded SPY from cache ({len(df)} rows)")
                 return df.squeeze()
 
-    print("Downloading SPY from yfinance...")
-    df = download_with_retry(["SPY"], start="2009-01-01", min_coverage_ratio=1.0)
+    print("Loading SPY (Alpaca SIP + banked history)...")
+    df = download_spy().loc["2009-01-01":]
     s = df.iloc[:, 0]
     s.name = "SPY"
     write_parquet_atomic(s.to_frame(), cache_path)

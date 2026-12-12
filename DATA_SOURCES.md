@@ -53,6 +53,49 @@ bands, retry+coverage gate, schema cross-check, 0-row guard). The system
 is now meaningfully hardened — but it's hardening *around* an unreliable
 source rather than fixing the source.
 
+## 2026-12-11 — Yahoo removed from the project
+
+The 10-20 retirement kept one Yahoo cache on purpose: the research ETF
+panel (`etf_prices`, 18 ETFs from 2005). It was research-only in name only —
+the dashboard's backtest, strategy and portfolio routes load it — and on
+2026-12-11 Yahoo's panel lacked Friday's settled bar all evening. Every
+request found the cache content-stale and re-downloaded it: one page load
+cost 25 ETF-panel downloads (plus 42 of CBOE's VIX file, which hadn't
+published Friday either), ~56-67 s of server CPU per start — 40-80% of a
+core for ~3 minutes, the same in three sessions.
+
+Fixed at both layers:
+
+- **Source.** The ETF panel is Alpaca SIP (2016→) spliced onto
+  `data/banked/etf_pre2016.parquet`, the pre-2016 slice of the last Yahoo
+  cache, frozen (2005-01-03 → 2016-03-31, 18 symbols, no gaps after each
+  fund's launch) — the S&P/SPY mechanism. Alpaca had Friday's bar; a full
+  refresh costs 0.75 s CPU. Daily returns match the Yahoo panel to a
+  0-1.4 bp median gap since 2016; the four ETF strategies' CAGR moved
+  ≤0.1pp (2010+) and not at all OOS (2023+).
+- **Retry policy.** A refresh that comes back still content-stale is
+  reused for `STALE_RETRY_MINUTES` (5) instead of re-downloaded by every
+  caller (ETF panel, S&P, SPY, VIX, crypto, BTC), and the ETF and VIX
+  refreshes are single-flight like the S&P one. On the dashboard's request
+  pattern: a double page load costs 1 download and 5.3 s CPU (was 67+
+  downloads), a 30 s poll 0.07 s, idle 0.3%.
+- **Everything else Yahoo touched.** Shares outstanding → SEC EDGAR XBRL
+  (`data/fundamentals.py`; set `SEC_EDGAR_USER_AGENT` in .env). PEAD
+  earnings → Finnhub `/stock/earnings` + SEC 8-K Item 2.02 acceptance
+  times (`mode2/pead_backtest.py`; the free tier gives 4 quarters).
+  Research and mode2 price loads → `get_equity_closes` (research
+  universes pass `min_coverage=0`); where nothing was banked (leveraged
+  ETFs, the macro-eval ETFs) history now starts 2016. BNB dropped from the
+  crypto universe (no Alpaca listing; backtest = live = 8 coins).
+  `yfinance` is no longer a dependency; `beautifulsoup4`, only ever
+  installed through it but imported by `mode2/earnings.py`, is now
+  declared. `tests/test_data_sources.py` fails if anything imports
+  yfinance again.
+
+The banked files are Yahoo-derived but inert: nothing can re-download
+them, so they are restored from backup (iCloud Drive `jim-banked/`),
+never regenerated.
+
 ## 2026-10-20 — yfinance retired from every live and validation path
 
 The thesis of this document, executed. After the 10-20 incident (the

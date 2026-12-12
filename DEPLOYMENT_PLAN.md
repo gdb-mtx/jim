@@ -67,7 +67,7 @@ Dates are approximate. The goal is not to be fast; it's to be honest about the s
 George's initial ask was "deploy to Vercel." Vercel is serverless functions + edge static hosting. It **cannot** host the live service. Specifics:
 
 - **No long-running daemon.** `api/main.py` used `AsyncIOScheduler` at the time of this evaluation (retired 2026-05-05; scheduling now handled by system cron locally, Supercronic on Fly). But the broader point stands: the API must stay resident for real-time portfolio queries and webhook responses. Vercel functions terminate after each request.
-- **Execution-time caps.** Hobby 10s, Pro 60s default / 300s fluid / 900s background. Crypto rebalance (yfinance pull → vol calc → Alpaca order submission → snapshot) routinely pushes past 60s, especially with retries. `/api/backtests` endpoints are much worse.
+- **Execution-time caps.** Hobby 10s, Pro 60s default / 300s fluid / 900s background. Crypto rebalance (price pull → vol calc → Alpaca order submission → snapshot) routinely pushes past 60s, especially with retries. `/api/backtests` endpoints are much worse.
 - **Ephemeral filesystem.** Everything in `data/risk_state/` and `data/raw/` vanishes between invocations. **Circuit-breaker state silently resetting is a real-money-graduation disqualifier** — we explicitly chose file-persistence for this in S3.
 - **`fcntl.flock` is meaningless in serverless.** `api/locks.py` relies on flock to serialize FastAPI + cron scripts across processes. Serverless spawns parallel isolated instances with independent tmpfs — the lock protects nothing.
 

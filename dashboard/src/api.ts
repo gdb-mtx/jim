@@ -1,7 +1,7 @@
 const BASE_URL = "http://localhost:8001/api";
 const DEFAULT_TIMEOUT_MS = 20_000;
-// Backtests can trigger cold-cache yfinance downloads (S&P 500 = ~5min for
-// 451 tickers). 20s is too short after overnight inactivity.
+// Backtests can trigger cold-cache downloads (S&P 500 from Alpaca = ~5min for
+// ~500 tickers). 20s is too short after overnight inactivity.
 const BACKTEST_TIMEOUT_MS = 360_000;
 // Rebalance execute submits orders serially to Alpaca (~0.5-1s per order);
 // a 40-order rebalance needs 40-50s. Use a generous timeout so the frontend

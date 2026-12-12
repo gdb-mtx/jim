@@ -161,7 +161,7 @@ def compute_spy_trend_filter(
         ma_period: Moving average period (default 200 days)
         reduction: Position scalar when below MA (0.5 = half exposure)
         live_price: Real-time SPY price (e.g. from Alpaca) to override
-            the last cached yfinance close. The 200d MA is unaffected
+            the last cached settled close. The 200d MA is unaffected
             (1/200th shift is negligible).
 
     Returns:
@@ -200,8 +200,8 @@ def compute_btc_trend_filter(
     reduces to 0.5, crypto bear markets warrant full exit (1.0 or 0.0).
 
     Live BTC prices come from Alpaca's bars endpoint (broker-native, no
-    publishing delay). Backtest BTC history still comes from yfinance via
-    strategies/portfolio_backtest.py — Alpaca only goes back to 2021-01-01.
+    publishing delay). Backtest BTC history before 2021-01-01 (Alpaca's
+    floor) is banked in the BTC cache (data/crypto.py download_btc_prices).
 
     Args:
         start: Start date for BTC data (needs history for MA warmup;

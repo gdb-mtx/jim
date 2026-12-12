@@ -125,35 +125,26 @@ def harvest_events() -> pd.DataFrame:
 
 
 def fetch_shares(tickers: list[str]) -> pd.DataFrame:
-    import yfinance as yf
+    """Current shares outstanding from SEC EDGAR, cached (data.fundamentals)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from data.fundamentals import get_shares_outstanding
 
-    def one(t):
-        try:
-            return t, float(yf.Ticker(t).fast_info["shares"])
-        except Exception:
-            return t, np.nan
-
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        out = list(ex.map(one, tickers))
-    return pd.DataFrame(out, columns=["ticker", "shares"])
+    s = get_shares_outstanding(tickers)
+    return pd.DataFrame({"ticker": s.index, "shares": s.values})
 
 
 def fetch_prices(tickers: list[str]) -> pd.DataFrame:
-    import yfinance as yf
+    """Daily adjusted closes from Alpaca SIP (Yahoo removed 2026-12-11)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from data.alpaca_equity_bars import get_equity_closes
 
     todo = sorted(set(tickers) | set(BENCH))
-    frames = []
-    for i in range(0, len(todo), 100):
-        chunk = todo[i : i + 100]
-        px = yf.download(chunk, start="2021-06-01", progress=False, auto_adjust=True)["Close"]
-        if isinstance(px, pd.Series):
-            px = px.to_frame(chunk[0])
-        frames.append(px)
-        print(f"  prices {i + len(chunk)}/{len(todo)}", flush=True)
-    out = pd.concat(frames, axis=1)
-    out = out.loc[:, ~out.columns.duplicated()]
-    out.index = pd.to_datetime(out.index)
-    return out
+    print(f"  prices: {len(todo)} symbols from Alpaca", flush=True)
+    return get_equity_closes(todo, start="2021-06-01", min_coverage=0.0)
 
 
 def event_study(events: pd.DataFrame, px: pd.DataFrame) -> pd.DataFrame:
