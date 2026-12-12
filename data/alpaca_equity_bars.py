@@ -10,8 +10,14 @@ Yahoo is gone from the project, DATA_SOURCES.md):
   Alpaca adjusts spin-offs / special dividends as distributions; Yahoo
   didn't.
 - Explicit symbol in, explicit symbol out — no cross-contamination class.
-- 499 symbols × 2016→ take ~4.5 min at the free-tier limit (200 req/min),
+- 503 symbols × 2016→ take ~5-8 min at the free-tier limit (200 req/min),
   deterministic (Yahoo took 5-45 min with DNS timeouts).
+- One request per symbol on purpose. The multi-symbol endpoint
+  (/v2/stocks/bars?symbols=...) would cut a full pull to ~3 min, but on
+  2026-12-12 it silently left DOW out of a 100-symbol 2016→ batch: the
+  page that should have held it (between DOV and DPZ) didn't, while DOW
+  alone and the same batch over December both came back complete. A panel
+  missing a name without an error is worse than a slow one.
 
 History floor: 2016-01-04 (ALPACA_EQUITY_FLOOR). Earlier bars come from
 the one-time banked segments in data/banked/ (scripts/bank_pre2016.py)
