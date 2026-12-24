@@ -252,7 +252,7 @@ def _daily_drift_check():
     """
     try:
         from execution.alpaca_broker import AlpacaBroker, active_accounts
-        from execution.position_reconciliation import check_position_consistency
+        from execution.position_reconciliation import blocked_banner, check_position_consistency
 
         clean = True
         for acct in active_accounts():
@@ -270,7 +270,7 @@ def _daily_drift_check():
             if not recon.consistent:
                 clean = False
                 log.warning(f"DRIFT account {acct}: {recon.details[:300]}")
-                notify(f"Jim Drift (acct {acct})", recon.details[:200])
+                notify(*blocked_banner(acct, recon))
         if clean:
             log.info("Daily drift check clean")
     except Exception as e:

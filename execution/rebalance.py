@@ -328,11 +328,11 @@ def compute_rebalance(
     # Position reconciliation — compare broker positions against our last-known
     # expected state. Detects Alpaca paper trading phantom position bugs before
     # we trade on corrupted data.
-    from execution.position_reconciliation import check_position_consistency
+    from execution.position_reconciliation import blocked_banner, check_position_consistency
     recon = check_position_consistency(broker.account, current_positions, broker=broker)
     if not recon.consistent:
         from execution.notifications import notify_macos
-        notify_macos("Jim Position Mismatch", recon.details[:200])
+        notify_macos(*blocked_banner(broker.account, recon))
         return RebalanceResult(
             strategy_id=strategy_id,
             portfolio_value=portfolio_value,

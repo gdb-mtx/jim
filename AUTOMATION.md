@@ -178,8 +178,9 @@ Mitigations in place:
 - **Trades happen on exactly three triggers**: the manual 21-trading-day A1/A2
   rebalance (~3 PM ET), an SPY 200d filter flip (auto-rebalance within ~4h),
   or a VIX tail-signal transition (A3 pilot buys/sells VIXY automatically).
-- **Position drift between cycles**: macOS notification same-day ("Jim Drift")
-  instead of a surprise at the next rebalance preview.
+- **Position drift between cycles**: macOS notification same-day, titled "Jim:
+  TRADING BLOCKED". A mismatch on any one stock stops every trade in the
+  account until it is resolved, the next scheduled rebalance included.
 - **Monday 09:00**: one-line scorecard notification (A1/A2 alpha + shadow-A4).
 
 ## Filter monitors
