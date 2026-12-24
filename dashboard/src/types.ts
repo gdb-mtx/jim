@@ -349,6 +349,7 @@ export interface OpsSchedulerJob {
     decision: string;
     reason: string;
     next_rebalance?: string;
+    preflight_waiting?: number;  // orders queued for the open; the rehearsal waits for them
   } | null;
   preflight?: {
     target: string;
@@ -358,10 +359,9 @@ export interface OpsSchedulerJob {
     checks: { name: string; ok: boolean; detail: string }[];
     manual?: boolean;  // `--preflight` by hand (2026-11-04)
   } | null;
-  // true while the stored verdict speaks for the coming rebalance: taken in
-  // its pre-flight window and that rebalance hasn't traded yet
+  // true while the stored verdict speaks for today: it is for the coming
+  // rebalance and was taken since the previous session
   preflight_current?: boolean;
-  preflight_next?: { target: string; opens: string } | null;
   health?: "ok" | "stale_heartbeat" | "scheduler_error" | "preflight_failed";
 }
 

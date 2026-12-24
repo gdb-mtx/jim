@@ -154,16 +154,11 @@ def test_blocked_banner_says_trading_is_blocked_and_until_when(monkeypatch):
     from execution.position_reconciliation import blocked_banner
 
     monkeypatch.setattr(td, "today_et", lambda: "2026-12-24")
-    monkeypatch.setattr(hb, "preflight_target", lambda today: None)
-    title, msg = blocked_banner(1, _wst_missing())
+    monkeypatch.setattr(hb, "preflight_target", lambda today: "2027-01-21")
+    title, msg = blocked_banner(1, _wst_missing().summary)
     assert title == "Jim: TRADING BLOCKED (acct 1)"
     assert msg == ("No trades until this is fixed, including the Jan 21 rebalance. "
                    "WST: Jim expects 8, Alpaca shows 0")
-
-    # On the rebalance day itself it must name today, not next month.
-    monkeypatch.setattr(td, "today_et", lambda: "2027-01-21")
-    monkeypatch.setattr(hb, "preflight_target", lambda today: today)
-    assert "Jan 21" in blocked_banner(1, _wst_missing())[1]
 
 
 def test_blocked_banner_still_goes_out_without_a_date(monkeypatch):
@@ -173,7 +168,7 @@ def test_blocked_banner_still_goes_out_without_a_date(monkeypatch):
     def boom(today):
         raise RuntimeError("calendar unavailable")
     monkeypatch.setattr(hb, "preflight_target", boom)
-    assert blocked_banner(1, _wst_missing())[1].startswith("No trades until this is fixed. WST")
+    assert blocked_banner(1, _wst_missing().summary)[1].startswith("No trades until this is fixed. WST")
 
 
 def test_daily_drift_check_sends_the_blocked_banner(monkeypatch):
@@ -200,23 +195,3 @@ def test_daily_drift_check_sends_the_blocked_banner(monkeypatch):
     monkeypatch.setattr(fc, "log", logging.getLogger("test.drift"))
     fc._daily_drift_check()
     assert len(notified) == 1 and "TRADING BLOCKED" in notified[0][0]
-
-
-def test_rebalance_blocked_by_a_mismatch_sends_the_same_banner(state_dir, monkeypatch):
-    from unittest.mock import MagicMock
-
-    import execution.notifications as notifications
-    import execution.rebalance as rb
-
-    save_expected_positions(1, {"WST": 8, "AMD": 1})
-    broker = MagicMock(account=1)
-    broker.get_portfolio_value.return_value = 96_000.0
-    broker.get_position_map.return_value = {"AMD": 1.0}
-    broker.get_corporate_actions.return_value = []
-    sent = []
-    monkeypatch.setattr(notifications, "notify_macos", lambda *a: sent.append(a))
-    monkeypatch.setattr(rb, "require_validated", lambda account: None)
-
-    result = rb.compute_rebalance(broker, "sm_filtered", risk_manager=MagicMock())
-    assert result.position_mismatch and result.orders == []
-    assert len(sent) == 1 and "TRADING BLOCKED" in sent[0][0] and "WST" in sent[0][1]

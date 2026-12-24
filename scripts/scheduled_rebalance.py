@@ -34,7 +34,8 @@ can never put a month-old book on.
 
 Usage:
   uv run python3 scripts/scheduled_rebalance.py --if-due            # cron mode
-  uv run python3 scripts/scheduled_rebalance.py --dry-run           # report due-ness, trade nothing
+  uv run python3 scripts/scheduled_rebalance.py --dry-run           # report due-ness and rehearse, trade nothing
+  uv run python3 scripts/scheduled_rebalance.py --preflight         # rehearse a trade now, sending nothing
   uv run python3 scripts/scheduled_rebalance.py --force --account 1 # rebalance now, off-schedule
 """
 
@@ -54,6 +55,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from data.trading_dates import ET, live_rebalance_dates, next_live_rebalance_date, previous_session, today_et  # noqa: E402
 from execution.alpaca_broker import ACCOUNT_INFO, AlpacaBroker, active_accounts  # noqa: E402
 from execution.notifications import notify_macos  # noqa: E402
+from execution.position_reconciliation import blocked_banner  # noqa: E402
 from execution.rebalance_log import last_rebalance_after  # noqa: E402
 from execution.rebalance_runner import rebalance_account  # noqa: E402
 from execution import scheduler_state as hb  # noqa: E402
@@ -62,6 +64,7 @@ LOG_FILE = PROJECT_ROOT / "data" / "scheduled_rebalance.log"
 SOURCE = "scheduled_rebalance"
 CATCHUP_DAYS = 7
 TRADE_WINDOW_MIN = 75
+TRADED = ("executed", "no_trades")  # the account ends up where it should be
 
 logging.basicConfig(
     level=logging.INFO,
@@ -113,25 +116,18 @@ def in_trade_window(broker: AlpacaBroker) -> tuple[bool, str]:
 
 
 def run_preflight(target: str, grid: str) -> list[dict]:
-    """Check the whole rebalance chain for `target`. Each check never raises."""
+    """Could Jim trade right now? Each check never raises. `blocks` marks the
+    ones that would stop a trade, as opposed to dull it."""
     import pandas as pd
     from data.trading_dates import last_completed_session
     checks: list[dict] = []
 
-    def add(name, fn):
+    def add(name, fn, blocks=True):
         try:
             ok, detail = fn()
         except Exception as e:
             ok, detail = False, f"{type(e).__name__}: {e}"[:160]
-        checks.append({"name": name, "ok": bool(ok), "detail": detail})
-
-    def gate():
-        from execution.validation_gate import require_validated
-        require_validated(1)
-        import json
-        st = json.load(open(PROJECT_ROOT / "data" / "risk_state" / "validation_state.json"))["account_1"]
-        return True, f"{st.get('status')} until {st.get('expires')}"
-    add("validation gate (A1)", gate)
+        checks.append({"name": name, "ok": bool(ok), "detail": detail, "blocks": blocks})
 
     def caches():
         from data.trading_dates import previous_session
@@ -145,30 +141,23 @@ def run_preflight(target: str, grid: str) -> list[dict]:
             if idx[-1] < pd.Timestamp(floor):
                 missing.append(f"{f} ends {idx[-1].date()} (need {floor})")
         return (not missing), (f"S&P/SPY hold {need}" if not missing else "; ".join(missing))
-    add("price caches current", caches)
+    add("price caches current", caches, blocks=False)
 
-    settled = grid <= last_completed_session()
+    def rehearsal():  # validation gate, broker, halt, positions, prices, ranking, sizing
+        # The scheduled rebalance also demands the grid bar's ranking, which
+        # only exists once that session has closed. A flip never does.
+        settled = grid <= last_completed_session()
+        r = rebalance_account(1, source="preflight", dry_run=True, log=log,
+                              require_signal_asof=grid if settled else None)
+        if r["would"] not in TRADED:
+            return False, (r.get("reason") or r.get("error") or r["would"])[:160]
+        return True, f"{r['orders']} orders ready, none sent; ranking as of {r['signal_asof']}"
+    add("trade rehearsal", rehearsal)
 
-    def ranking():
-        from execution.rebalance import compute_rebalance
-        from execution.risk_manager import RiskManager
-        broker = AlpacaBroker(account=1)
-        r = compute_rebalance(broker=broker, strategy_id=ACCOUNT_INFO[1]["strategy"], risk_manager=RiskManager(account=1))
-        if r.position_mismatch:
-            return False, f"position mismatch: {r.position_mismatch_details[:120]}"
-        if r.price_error:
-            return False, f"missing prices {r.missing_prices}"
-        if settled and r.signal_asof != grid:
-            return False, f"ranking as of {r.signal_asof}, expected grid bar {grid}"
-        return True, f"ranking as of {r.signal_asof}" + ("" if settled else f" (grid bar {grid} not settled yet)") + f", {len(r.orders)} orders, vol_scalar {r.vol_scalar:.2f}"
-    add("ranking pipeline", ranking)
-
-    def clock():
-        c = AlpacaBroker(account=1).api.get_clock()
-        return True, f"next open {str(c.next_open)[:16]}"
-    add("broker reachable", clock)
-
-    add("crontab entry", lambda: (hb.crontab_has("cron_scheduled_rebalance"), "present" if hb.crontab_has("cron_scheduled_rebalance") else "missing from crontab"))
+    def crontab():
+        gone = [m for m in ("cron_scheduled_rebalance", "cron_filter_check.sh spy") if not hb.crontab_has(m)]
+        return not gone, f"missing from crontab: {', '.join(gone)}" if gone else "rebalance and SPY filter present"
+    add("crontab entries", crontab)
     return checks
 
 
@@ -196,28 +185,44 @@ def warm_caches_after_close(decision: dict) -> None:
     log.info(f"post-close cache warm done: caches hold {need}" if cache_has_bar(need) else f"post-close warm did NOT produce {need}")
 
 
-def maybe_preflight(today: str, force: bool = False) -> None:
-    """On the two sessions before a rebalance (or on demand), check the chain and notify on a new verdict."""
+def orders_waiting() -> int:
+    """A1 orders queued for the open. Until they fill, the broker holds the
+    old shares while the saved targets are the new ones, so a rehearsal would
+    read every one as a mismatch (same reason the drift check waits)."""
+    try:
+        return len(AlpacaBroker(account=1).api.list_orders(status="open"))
+    except Exception:
+        return 0  # unreachable: let the checks run and say so
+
+
+def maybe_preflight(today: str, decision: dict, force: bool = False) -> None:
+    """Every ~3h (or on demand), rehearse the trade; banner when the answer changes."""
     target = hb.preflight_target(today)
-    if target is None:
-        if not force:
-            return
-        target = next_live_rebalance_date(today)
     grid = previous_session(target)
     present = cache_has_bar(grid)
     prev = hb.read_preflight()
     if not force and not hb.recheck_due(prev, target, present):
         return
+    waiting = orders_waiting()
+    if waiting:
+        decision["preflight_waiting"] = waiting
+        (log.info if force else log.debug)(f"Pre-flight waits: {waiting} orders have not filled yet")
+        return
     checks = run_preflight(target, grid)
     status = hb.evaluate(checks)
-    notified = prev.get("notified_status") if prev and prev.get("target") == target else None
     failed = [c for c in checks if not c["ok"]]
-    line = f"{target} rebalance (grid {grid}): " + ("all checks OK — " + next(c["detail"] for c in checks if c["name"] == "ranking pipeline")
-                                                    if status == "ok" else "; ".join(f"{c['name']}: {c['detail']}" for c in failed))
-    (log.warning if failed else log.info)(f"Pre-flight {status.upper()}: {line}")
-    if hb.should_notify(prev, target, status):
-        notify_macos("Jim Pre-flight" + (" — ATTENTION" if failed else " OK"), line[:220])
-        notified = status
+    line = "; ".join(c["detail"] for c in failed) or next(c["detail"] for c in checks if c["name"] == "trade rehearsal")
+    (log.warning if failed else log.info)(f"Pre-flight {status.upper()} (next rebalance {target}): {line}")
+    notice, notified = hb.next_notice(prev, target, checks, today, manual=force)
+    if notice == "blocked" and any(c["blocks"] for c in failed):
+        title, msg = blocked_banner(1, line)
+        notify_macos(title, msg[:220])
+    elif notice == "blocked":
+        notify_macos("Jim Pre-flight — ATTENTION", line[:220])
+    elif notice == "cleared":
+        notify_macos("Jim: trading is clear again", line[:220])
+    elif notice == "eve_ok":
+        notify_macos("Jim Pre-flight OK", f"{target} rebalance: {line}"[:220])
     hb.write_preflight(target, grid, checks, present, notified, manual=force)
 
 
@@ -239,10 +244,10 @@ def main() -> int:
 def _main(decision: dict) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--if-due", action="store_true", help="cron mode: exit silently unless due now")
-    ap.add_argument("--dry-run", action="store_true", help="report due-ness, trade nothing")
+    ap.add_argument("--dry-run", action="store_true", help="report due-ness and rehearse, trade nothing")
     ap.add_argument("--force", action="store_true", help="rebalance now regardless of schedule/window")
     ap.add_argument("--account", type=int, action="append", help="restrict to account(s)")
-    ap.add_argument("--preflight", action="store_true", help="run the pre-flight checks for the next rebalance now")
+    ap.add_argument("--preflight", action="store_true", help="rehearse a trade now, sending nothing")
     args = ap.parse_args()
     decision["mode"] = "cron" if args.if_due else "manual"
 
@@ -263,7 +268,7 @@ def _main(decision: dict) -> int:
     todo = [a for a, ok in due.items() if ok]
     decision.update(today=today, grid=grid, next_rebalance=next_live_rebalance_date(today))
     if args.preflight:
-        maybe_preflight(today, force=True)
+        maybe_preflight(today, decision, force=True)
         decision.update(decision="preflight", reason="manual pre-flight run")
         return 0
     if not todo:
@@ -272,7 +277,7 @@ def _main(decision: dict) -> int:
             warm_caches_after_close(decision)
         except Exception as e:  # a failed warm must not stop the pre-flight from reporting it
             log.error(f"post-close cache warm failed: {e}")
-        maybe_preflight(today)
+        maybe_preflight(today, decision)
         return 0
 
     if not args.force:
@@ -280,7 +285,7 @@ def _main(decision: dict) -> int:
         log.info(f"Trade window: {why}")
         if not ok:
             decision.update(decision="due_waiting_window", reason=why)
-            maybe_preflight(today)
+            maybe_preflight(today, decision)
             return 0
 
     # The ranking must come from the grid bar. Refresh once if it's missing
@@ -305,13 +310,13 @@ def _main(decision: dict) -> int:
         if r["status"] == "executed":
             parts.append(f"{label}: {r['orders']} orders" + (f" ({r['failed']} failed)" if r.get("failed") else ""))
         else:
-            parts.append(f"{label}: {r['status'].upper()}" + (f" — {r.get('reason') or r.get('error') or ''}"[:80]))
+            what = f"dry run, would be {r['would']} ({r['orders']} orders)" if args.dry_run else r["status"].upper()
+            parts.append(f"{label}: {what}" + (f" — {r.get('reason') or r.get('error') or ''}"[:80]))
     summary = "; ".join(parts)
     log.info(f"Scheduled rebalance done: {summary}")
-    bad = any(r["status"] not in ("executed", "no_trades", "dry_run") for r in results)
+    bad = any(r["status"] not in (*TRADED, "dry_run") for r in results)
     decision.update(decision="dry_run" if args.dry_run else ("blocked" if bad else "executed"), reason=summary[:200])
     if not args.dry_run:
-        bad = any(r["status"] not in ("executed", "no_trades") for r in results)
         notify_macos("Jim Scheduled Rebalance" + (" — ATTENTION" if bad else ""), summary[:200])
     return 0
 

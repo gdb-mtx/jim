@@ -271,6 +271,27 @@ Still open (none block paper or real-money operation):
   for crypto) silently drops sub-1-share positions; backtest assumes
   fractional. Cumulative impact <0.1% CAGR.
 
+## 2026-12-24 — The trade is rehearsed every day
+
+Six times in 2026 the path from signal to order failed and live trading was
+how we found out. The pre-flight already checked that path, but only on the
+two sessions before a scheduled rebalance, and a SPY flip can come on any day.
+
+- The pre-flight now runs every day, and its trade step is the live code:
+  `rebalance_account(dry_run=True)` takes every step except the lock and the
+  orders. Before this, `--dry-run` returned at once and checked nothing.
+- A block is announced once it has failed twice in a row, with its reason,
+  and again when it clears. Rules in `scheduler_state.next_notice`, table in
+  AUTOMATION.md.
+- Found on the way: a network failure during a rebalance was reported as
+  "locked by another process", because requests' errors are OSErrors.
+
+It would have flagged WST on 12-18. A2's 26-day block was the same kind of
+failure, but only A1, the one live account, is rehearsed; a second live
+account needs adding here. It would not have caught the stale rankings (03-09
+to 09-09) or a closed lid.
+Tests: `tests/test_dress_rehearsal.py`, `tests/test_scheduler_state.py`.
+
 ## 2026-12-24 — SPY flip to full exposure never traded (WST read as a warrant)
 
 SPY closed above its 200-day average on 12-23 ($734.44 vs $732.49). The

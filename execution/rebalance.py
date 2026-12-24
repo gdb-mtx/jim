@@ -52,6 +52,7 @@ class RebalanceResult:
     price_error: bool = False
     position_mismatch: bool = False
     position_mismatch_details: str = ""
+    position_mismatch_summary: str = ""  # same thing in plain words, for banners
     # Grid date of the ranking being traded, and its age in calendar days.
     signal_asof: str = ""
     signal_age_days: int | None = None
@@ -328,11 +329,9 @@ def compute_rebalance(
     # Position reconciliation — compare broker positions against our last-known
     # expected state. Detects Alpaca paper trading phantom position bugs before
     # we trade on corrupted data.
-    from execution.position_reconciliation import blocked_banner, check_position_consistency
+    from execution.position_reconciliation import check_position_consistency
     recon = check_position_consistency(broker.account, current_positions, broker=broker)
     if not recon.consistent:
-        from execution.notifications import notify_macos
-        notify_macos(*blocked_banner(broker.account, recon))
         return RebalanceResult(
             strategy_id=strategy_id,
             portfolio_value=portfolio_value,
@@ -343,6 +342,7 @@ def compute_rebalance(
             risk_check={"halted": False, "alert_active": False, "drawdown": 0, "equity_peak": 0},
             position_mismatch=True,
             position_mismatch_details=recon.details,
+            position_mismatch_summary=recon.summary,
         )
 
     # Drawdown check — -35% latches catastrophe halt; -10% surfaces alert.

@@ -34,6 +34,13 @@ class ReconciliationResult:
     # Mismatches explained by a broker-ledgered corporate action (passed).
     explained: list[dict] = field(default_factory=list)
 
+    @property
+    def summary(self) -> str:
+        """The mismatches in plain words, for banners."""
+        names = [f"{m['symbol']}: Jim expects {m['expected_qty']:g}, Alpaca shows {m['broker_qty']:g}"
+                 for m in self.mismatches]
+        return "; ".join(names[:3]) + (f"; and {len(names) - 3} more" if len(names) > 3 else "")
+
 
 def _state_path(account: int) -> Path:
     return STATE_DIR / f"expected_positions_acct{account}.json"
@@ -55,20 +62,15 @@ def save_expected_positions(
     log.info(f"Saved expected positions for account {account}: {list(positions.keys())}")
 
 
-def blocked_banner(account: int, recon: ReconciliationResult) -> tuple[str, str]:
-    """(title, message) for a failed check. Says the consequence first: the
-    old "WST: missing" banner ran 31 times without saying that a mismatch
-    stops all trading (2026-12-24)."""
-    names = [f"{m['symbol']}: Jim expects {m['expected_qty']:g}, Alpaca shows {m['broker_qty']:g}"
-             for m in recon.mismatches]
-    what = "; ".join(names[:3]) + (f"; and {len(names) - 3} more" if len(names) > 3 else "")
+def blocked_banner(account: int, what: str) -> tuple[str, str]:
+    """(title, message) for anything that stops trading. Says the consequence
+    first: the old "WST: missing" banner ran 31 times without saying that a
+    mismatch stops all trading (2026-12-24)."""
     when = ""
     try:
-        from data.trading_dates import next_live_rebalance_date, today_et
+        from data.trading_dates import today_et
         from execution.scheduler_state import preflight_target
-        today = today_et()
-        target = preflight_target(today) or next_live_rebalance_date(today)
-        when = f", including the {datetime.fromisoformat(target):%b %-d} rebalance"
+        when = f", including the {datetime.fromisoformat(preflight_target(today_et())):%b %-d} rebalance"
     except Exception as e:  # the date is a detail; the warning must go out
         log.warning(f"next rebalance date unavailable for the banner: {e}")
     return f"Jim: TRADING BLOCKED (acct {account})", f"No trades until this is fixed{when}. {what}"

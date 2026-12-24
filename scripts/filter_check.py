@@ -270,7 +270,7 @@ def _daily_drift_check():
             if not recon.consistent:
                 clean = False
                 log.warning(f"DRIFT account {acct}: {recon.details[:300]}")
-                notify(*blocked_banner(acct, recon))
+                notify(*blocked_banner(acct, recon.summary))
         if clean:
             log.info("Daily drift check clean")
     except Exception as e:
@@ -444,7 +444,9 @@ def _run_check(args, source: str):
     total_orders = sum(r["orders"] for r in executed)
     change_str = ", ".join(changes)
     if args.dry_run:
-        notify("Jim Filter Monitor (DRY RUN)", f"{change_str}. Would rebalance {len(accounts_to_rebalance)} accounts.")
+        would = "; ".join(f"acct {r['account']} would be {r['would']}" + (f": {r['reason']}" if r.get("reason") else "")
+                          for r in results)
+        notify("Jim Filter Monitor (DRY RUN)", f"{change_str}. {would}"[:220])
     elif pending:
         blocked = "; ".join(
             f"acct {r['account']} {r['status']}: {r.get('reason') or r.get('error') or 'see log'}"

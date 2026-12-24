@@ -53,3 +53,15 @@ def test_traded_flip_is_saved_and_not_repeated(run, status):
     assert run(status)[0]["spy_scalar"] == 1.0
     _, calls, _ = run(status)
     assert calls == [1]
+
+
+def test_dry_run_says_what_would_happen_and_saves_nothing(run, monkeypatch):
+    monkeypatch.setattr(ARGS, "dry_run", True)
+    calls, notes = [], []
+    monkeypatch.setattr(filter_check, "notify", lambda *a: notes.append(a))
+    monkeypatch.setattr(filter_check, "rebalance_account", lambda account, **kw: calls.append(kw["dry_run"]) or {
+        "account": 1, "status": "dry_run", "would": "position_mismatch", "orders": 0,
+        "reason": "WST: Jim expects 8, Alpaca shows 0"})
+    filter_check._run_check(ARGS, "test")
+    assert calls == [True] and filter_state.load()["spy_scalar"] == 0.5
+    assert "acct 1 would be position_mismatch: WST" in notes[-1][1]

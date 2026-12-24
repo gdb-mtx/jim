@@ -40,23 +40,49 @@ def test_upcoming_rebalance_window():
     assert st.upcoming_rebalance("2026-11-19") is None             # just after
 
 
-def test_evaluate_and_notify_policy():
-    ok = [{"name": "a", "ok": True, "detail": ""}]
-    bad = [{"name": "a", "ok": True, "detail": ""}, {"name": "b", "ok": False, "detail": "x"}]
-    assert st.evaluate(ok) == "ok" and st.evaluate(bad) == "fail"
-    assert st.should_notify(None, "2026-11-18", "ok")
-    prev = st.write_preflight("2026-11-18", "2026-11-17", ok, grid_bar_present=False, notified_status="ok")
-    assert not st.should_notify(prev, "2026-11-18", "ok")          # same verdict, no repeat
-    assert st.should_notify(prev, "2026-11-18", "fail")            # verdict changed
-    assert st.should_notify(prev, "2026-12-18", "ok")              # new target
+BAD = [{"name": "trade rehearsal", "ok": False, "detail": "WST: Jim expects 8, Alpaca shows 0"}]
+FAR, EVE, TARGET = "2026-11-05", "2026-11-17", "2026-11-18"
 
 
-def test_manual_verdict_does_not_silence_the_scheduler():
-    """10-20's manual run for 11-18 recorded notified=ok; the scheduler's
-    first OK in the window must still ping (2026-11-04)."""
-    prev = st.write_preflight("2026-11-18", "2026-11-17", OK, grid_bar_present=False,
-                              notified_status="ok", manual=True)
-    assert st.should_notify(prev, "2026-11-18", "ok")
+def _step(prev, checks, today=FAR, target=TARGET, manual=False):
+    """One scheduler fire: (banner, stored state)."""
+    notice, notified = st.next_notice(prev, target, checks, today, manual=manual)
+    return notice, st.write_preflight(target, "2026-11-17", checks, False, notified, manual=manual)
+
+
+def test_a_block_is_reported_once_on_the_second_look_and_when_it_clears():
+    assert st.evaluate(OK) == "ok" and st.evaluate(BAD) == "fail"
+    n, s = _step(None, OK);  assert n is None                 # mid-cycle passes are silent
+    n, s = _step(s, BAD);    assert n is None                 # could be Wi-Fi: look again
+    assert st.recheck_due(s, TARGET, False)                   # ...on the next fire, not in 3h
+    n, s = _step(s, BAD);    assert n == "blocked"
+    assert not st.recheck_due(s, TARGET, False)
+    n, s = _step(s, BAD);    assert n is None                 # said once
+    n, s = _step(s, BAD, target="2026-12-18"); assert n is None   # a new cycle is not news
+    n, s = _step(s, OK);     assert n == "cleared"
+    n, s = _step(s, OK);     assert n is None
+
+
+def test_one_failure_after_a_gap_is_not_confirmation():
+    """Lid closed right after a failure, reopened days later without Wi-Fi."""
+    _, s = _step(None, BAD)
+    s["checked_at"] = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    assert _step(s, BAD)[0] is None
+
+
+def test_a_different_failure_gets_its_own_banner():
+    cache = [{"name": "price caches current", "ok": False, "detail": "x"}]
+    _, s = _step(None, cache)
+    n, s = _step(s, cache);  assert n == "blocked"
+    n, s = _step(s, BAD);    assert n is None and st.recheck_due(s, TARGET, False)
+    n, s = _step(s, BAD);    assert n == "blocked"
+
+
+def test_eve_all_clear_goes_out_once_and_a_manual_run_does_not_use_it_up():
+    n, s = _step(None, OK, today=EVE, manual=True);  assert n is None
+    n, s = _step(s, OK, today=EVE);                  assert n == "eve_ok"
+    n, s = _step(s, OK, today=EVE);                  assert n is None
+    n, s = _step(s, OK, today=EVE, target="2026-12-18"); assert n is None   # not that one's eve
 
 
 def test_window_start_is_the_one_definition_of_the_window():
@@ -67,25 +93,25 @@ def test_window_start_is_the_one_definition_of_the_window():
         assert (st.upcoming_rebalance(day) == "2026-11-18") == ("2026-11-14" <= day <= "2026-11-18"), day
 
 
-def test_preflight_target_skips_a_traded_rebalance(monkeypatch):
+def test_preflight_always_has_a_target(monkeypatch):
     _journal(monkeypatch, [])
     assert st.preflight_target("2026-11-18") == "2026-11-18"
-    assert st.preflight_target("2026-11-12") is None
+    assert st.preflight_target("2026-11-05") == "2026-11-18"    # mid-cycle: a flip can come any day
     _journal(monkeypatch, [{"account": 1, "timestamp": "2026-11-18T19:50:00+00:00"}])
-    assert st.preflight_target("2026-11-18") is None
+    assert st.preflight_target("2026-11-18") == "2026-12-18"    # traded: on to the next
 
 
-def test_only_an_in_window_verdict_for_an_untraded_rebalance_is_current(monkeypatch):
+def test_only_a_verdict_since_the_previous_session_is_current(monkeypatch):
     _journal(monkeypatch, [])
-    pf = st.write_preflight("2026-11-18", "2026-11-17", OK, grid_bar_present=False, notified_status="ok")
-    pf["checked_at"] = "2026-10-20T20:27:24+00:00"        # 10-20's manual run, before the window
-    assert not st.preflight_is_current(pf, "2026-11-04")
-    pf["checked_at"] = "2026-11-16T14:00:00+00:00"        # inside the window
-    assert st.preflight_is_current(pf, "2026-11-16")
-    assert st.preflight_is_current(pf, "2026-11-18")      # rebalance day, not yet traded
+    pf = st.write_preflight("2026-11-18", "2026-11-17", OK, grid_bar_present=False, notified_status=None)
+    pf["checked_at"] = "2026-11-06T21:30:00+00:00"        # Friday
+    assert st.preflight_is_current(pf, "2026-11-08")      # Sunday
+    assert st.preflight_is_current(pf, "2026-11-09")      # Monday
+    assert not st.preflight_is_current(pf, "2026-11-10")  # Tuesday: lid was closed on Monday
+    pf["checked_at"] = "2026-11-18T14:00:00+00:00"
+    assert st.preflight_is_current(pf, "2026-11-18")
     _journal(monkeypatch, [{"account": 1, "timestamp": "2026-11-18T19:50:00+00:00"}])
-    assert not st.preflight_is_current(pf, "2026-11-18")  # traded: history now
-    assert not st.preflight_is_current(pf, "2026-11-19")  # past target
+    assert not st.preflight_is_current(pf, "2026-11-18")  # that rebalance traded
     assert not st.preflight_is_current(None, "2026-11-16")
 
 

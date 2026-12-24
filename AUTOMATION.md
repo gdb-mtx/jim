@@ -181,6 +181,8 @@ Mitigations in place:
 - **Position drift between cycles**: macOS notification same-day, titled "Jim:
   TRADING BLOCKED". A mismatch on any one stock stops every trade in the
   account until it is resolved, the next scheduled rebalance included.
+- **Daily rehearsal**: silent when a trade could go out, "TRADING BLOCKED"
+  with the reason when it couldn't (see "Scheduler heartbeat + pre-flight").
 - **Monday 09:00**: one-line scorecard notification (A1/A2 alpha + shadow-A4).
 
 ## Filter monitors
@@ -470,23 +472,28 @@ scheduled-rebalance row (`execution/scheduler_state.py`):
   blocked / error, plus the reason and the next rebalance date). Older
   than 30 minutes = red: cron is not running the script (closed lid, TCC,
   broken venv). "Last run 28d ago, success" can no longer hide that.
-- **`preflight_state.json`** — on the two sessions before a rebalance date
-  (and on the day until it executes), the scheduler checks the whole chain
-  every ~3h and immediately once the grid bar lands in the cache:
-  validation gate, the three price caches hold the last completed
-  session, the ranking pipeline runs and (once the grid bar is settled)
-  is dated exactly on it, broker reachable, crontab entry present. A new
-  verdict notifies once ("Jim Pre-flight OK" / "— ATTENTION"); repeats
-  don't. The window opens the day after the third session before the
-  rebalance, so a Wednesday rebalance is checked from the Saturday.
-  Manual: `uv run python3 scripts/scheduled_rebalance.py --preflight` —
-  stored as `manual`, and it never silences the scheduler's own first
-  notification. Ops shows a verdict as current only while it was taken
-  inside the target's window and that rebalance hasn't traded. Otherwise
-  the row reads "pre-flight for <date> runs from <day> · last: …", muted.
+- **`preflight_state.json`** — the daily dress rehearsal (every day since
+  2026-12-24; before that only on the two sessions before a rebalance).
+  Every ~3h while the laptop is awake, the scheduler runs the real
+  rebalance path (`rebalance_account(dry_run=True)`) up to the point of
+  sending orders: validation gate, broker, halt, positions, prices, ranking,
+  sizing. It also checks that the price caches hold the last session and
+  that the rebalance and SPY-filter crontab entries exist.
 
-The eve-of check is the one that catches the recurring classes (stale
-cache, expired gate, lost crontab) while there is still a day to fix them.
+  | Banner | When |
+  |---|---|
+  | "Jim: TRADING BLOCKED" + the reason | the same check failed on two fires in a row (10 min apart, so a laptop waking without Wi-Fi stays quiet) |
+  | "Jim: trading is clear again" | it passes after a BLOCKED banner |
+  | "Jim Pre-flight — ATTENTION" | only the price caches are behind; trades can still go out |
+  | "Jim Pre-flight OK" | first pass in the run-up to a scheduled rebalance |
+
+  Every other pass is silent. While orders are queued for the open, the
+  rehearsal waits: the broker still shows the old shares. By hand:
+  `uv run python3 scripts/scheduled_rebalance.py --preflight`. Ops shows the
+  verdict only if it was taken since the previous session.
+
+**What it can't see:** whether Alpaca accepts and fills the orders, and
+anything while the laptop is asleep.
 
 ## What you have to do
 

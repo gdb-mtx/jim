@@ -245,15 +245,12 @@ async def get_scheduler():
                 else:
                     last_status = "success"
                 error = execute_error
-            from data.trading_dates import next_live_rebalance_date, today_et
+            from data.trading_dates import today_et
             from execution import scheduler_state
             heartbeat = scheduler_state.read_heartbeat()
             preflight = scheduler_state.read_preflight()
             today = today_et()
-            # Only a verdict for the coming rebalance, taken in its window,
-            # speaks for it; an early manual run or last cycle's is history.
             preflight_current = scheduler_state.preflight_is_current(preflight, today)
-            next_target = scheduler_state.preflight_target(today) or next_live_rebalance_date(today)
             if heartbeat is None or heartbeat.get("stale"):
                 health = "stale_heartbeat"
             elif heartbeat.get("decision") in ("error", "blocked"):
@@ -275,10 +272,6 @@ async def get_scheduler():
                 "heartbeat": heartbeat,
                 "preflight": preflight,
                 "preflight_current": preflight_current,
-                "preflight_next": {
-                    "target": next_target,
-                    "opens": scheduler_state.preflight_window_start(next_target),
-                },
                 "health": health,
             })
 

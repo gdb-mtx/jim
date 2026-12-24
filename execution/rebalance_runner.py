@@ -6,9 +6,16 @@ prices) → price-staleness recheck → execute → journal (always, even on a
 raise) → snapshot → expected-positions baseline. Extracted from
 scripts/filter_check.py on 2026-09-09 when the scheduled rebalance needed
 the identical path under a different journal source tag.
+
+`dry_run=True` is the dress rehearsal: the same path up to the point of
+sending orders. The daily pre-flight runs it so a block shows up the day it
+starts, not on the day of a trade (2026-12-24).
 """
 
 import logging
+from contextlib import nullcontext
+
+import requests
 
 from api.locks import file_rebalance_lock
 from data.snapshots import take_snapshot
@@ -18,6 +25,8 @@ from execution.rebalance import (
     compute_rebalance,
     execute_rebalance,
 )
+from execution.notifications import notify_macos
+from execution.position_reconciliation import blocked_banner
 from execution.rebalance_log import log_rebalance
 from execution.risk_manager import RiskManager
 from execution.validation_gate import ValidationGateError, require_validated
@@ -38,20 +47,29 @@ def rebalance_account(
     price_error, price_drift, stale_ranking, no_trades, executed,
     execute_error, locked, error.
 
+    `dry_run`: take every step a real rebalance takes except the lock (it
+    must never make a real trade wait) and the orders. Returns status
+    "dry_run" plus `would`, the status a real run would have returned.
+
     `require_signal_asof` (ISO date): refuse to execute unless the ranking
     being traded was computed on exactly that grid date — the scheduled
     rebalance passes the session before its rebalance date, so a price cache
     missing that bar can never put a month-old ranking on (2026-10-20).
     """
     log = log or _default_log
+    if dry_run:
+        r = _attempt(account, source, log, require_signal_asof, send=False)
+        return {**r, "status": "dry_run", "would": r["status"]}
+    return _attempt(account, source, log, require_signal_asof, send=True)
+
+
+def _attempt(account: int, source: str, log: logging.Logger,
+             require_signal_asof: str | None, *, send: bool) -> dict:
     strategy_id = ACCOUNT_INFO[account]["strategy"]
     label = ACCOUNT_INFO[account]["label"]
 
-    log.info(f"  Account {account} ({label}): rebalancing strategy={strategy_id} source={source}")
-
-    if dry_run:
-        log.info(f"  Account {account}: DRY RUN — skipping execution")
-        return {"account": account, "status": "dry_run", "orders": 0}
+    log.info(f"  Account {account} ({label}): {'rebalancing' if send else 'DRY RUN of'} "
+             f"strategy={strategy_id} source={source}")
 
     try:
         require_validated(account)
@@ -60,7 +78,7 @@ def rebalance_account(
         return {"account": account, "status": "unvalidated", "orders": 0, "reason": str(e)}
 
     try:
-        with file_rebalance_lock(account):
+        with file_rebalance_lock(account) if send else nullcontext():
             broker = AlpacaBroker(account=account)
             risk_mgr = RiskManager(account=account)
 
@@ -72,23 +90,29 @@ def rebalance_account(
 
             if result.risk_check.get("halted"):
                 log.warning(f"  Account {account}: catastrophe halt active — skipping")
-                return {"account": account, "status": "halted", "orders": 0}
+                return {"account": account, "status": "halted", "orders": 0,
+                        "reason": "the -35% catastrophe halt is on; it needs a manual reset"}
 
             if result.position_mismatch:
                 log.error(f"  Account {account}: position reconciliation failed — skipping")
+                if send:
+                    notify_macos(*blocked_banner(account, result.position_mismatch_summary))
                 return {"account": account, "status": "position_mismatch", "orders": 0,
-                        "reason": result.position_mismatch_details}
+                        "reason": result.position_mismatch_summary}
 
             if result.price_error:
                 log.error(f"  Account {account}: missing prices {result.missing_prices}")
-                return {"account": account, "status": "price_error", "orders": 0}
+                return {"account": account, "status": "price_error", "orders": 0,
+                        "reason": f"no price for {', '.join(result.missing_prices) or 'a held stock'}"}
 
             # Price staleness check
             if result.prices:
                 drifted = check_price_staleness(broker, result.prices)
                 if drifted:
                     log.error(f"  Account {account}: price drift detected: {drifted}")
-                    return {"account": account, "status": "price_drift", "orders": 0}
+                    return {"account": account, "status": "price_drift", "orders": 0,
+                            "reason": "prices moved over 2% or vanished while computing: "
+                                      + ", ".join(d["symbol"] for d in drifted)}
 
             if require_signal_asof and result.signal_asof != require_signal_asof:
                 log.error(f"  Account {account}: ranking as of {result.signal_asof or '?'}, "
@@ -98,7 +122,13 @@ def rebalance_account(
 
             if not result.orders:
                 log.info(f"  Account {account}: no trades needed")
-                return {"account": account, "status": "no_trades", "orders": 0}
+                return {"account": account, "status": "no_trades", "orders": 0,
+                        "signal_asof": result.signal_asof}
+
+            if not send:
+                log.info(f"  Account {account}: DRY RUN — {len(result.orders)} orders ready, none sent")
+                return {"account": account, "status": "executed", "orders": len(result.orders),
+                        "signal_asof": result.signal_asof}
 
             # Execute — try/finally so the journal survives any raise (R4)
             order_results: list[dict] = []
@@ -153,6 +183,9 @@ def rebalance_account(
                 "signal_asof": result.signal_asof,
             }
 
+    except requests.RequestException as e:  # an OSError too, so it must come first
+        log.error(f"  Account {account}: network error: {e}")
+        return {"account": account, "status": "error", "error": f"network: {e}", "orders": 0}
     except OSError:
         log.warning(f"  Account {account}: locked by another process — skipping")
         return {"account": account, "status": "locked", "orders": 0}
