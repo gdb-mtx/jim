@@ -259,9 +259,9 @@ Still open (none block paper or real-money operation):
 - **R8** — OOS/IS CAGR ratio gate threshold (70%) is gameable by moving
   `TRAIN_END`; not load-bearing today since all strategies clear by a
   wide margin.
-- **R10** — `is_non_tradeable` regex matches "CVR" anywhere in symbol,
-  so future small-cap expansion could spuriously reject CVR-prefixed
-  tickers.
+- **R10** — CLOSED 2026-12-24. `is_non_tradeable` matched ticker spellings;
+  it was logged as a future small-cap risk but already hid four S&P 500
+  names and blocked a live trade (entry below).
 - **R13** — Live rejects negative weights as a defensive guard, but no
   current strategy generates negatives. Belt-and-suspenders, kept as-is.
 - **R14** — Backtest uses yfinance adjusted closes; live uses Alpaca
@@ -270,6 +270,34 @@ Still open (none block paper or real-money operation):
 - **R15** — Live qty rounding (`int(dollar/price)` for stocks, 8-decimal
   for crypto) silently drops sub-1-share positions; backtest assumes
   fractional. Cumulative impact <0.1% CAGR.
+
+## 2026-12-24 — SPY flip to full exposure never traded (WST read as a warrant)
+
+SPY closed above its 200-day average on 12-23 ($734.44 vs $732.49). The
+16:00 PT filter check saw the flip, tried to rebalance A1, and was blocked:
+"WST: missing — broker=0, expected=8". A1 held the 8 shares all along.
+
+Two bugs, one on top of the other:
+
+1. **The broker client hid WST from itself.** A rule from April meant for
+   warrants (`WS[A-Z]$`) dropped any ticker ending in WS plus a letter from
+   the position map. In today's universe that is WST, WSM, NWS and NWSA. WST
+   was first bought in the 12-18 rebalance, and the drift check warned every
+   4 hours from then on (31 times). Fix: a position is non-tradeable only
+   when Alpaca gives no price for it, which is what the one real case (the
+   HOLX CVR) looks like. The spelling rule is gone.
+2. **A blocked flip was saved as done.** `filter_check.py` wrote the new
+   scalar whatever the rebalance returned, so every later run read "No filter
+   changes detected". Fix: the scalar is saved only after `executed` or
+   `no_trades`; otherwise the flip stays pending, the next 4h run retries,
+   and the notification says NOT TRADED with the reason.
+
+Without the fix the 2027-01-21 rebalance would have been blocked too. Cost:
+one half-day session at half exposure, roughly $100 on a $96K paper book.
+Same class as the 09-09 entry (A2 blocked 26 days): the guard did its job
+both times, and both times the only alarm was a macOS "Drift" banner that
+never said the next trade would be blocked.
+Tests: `tests/test_filter_check_flip.py`, `tests/test_alpaca_broker_guard.py`.
 
 ## 2026-12-11 — Yahoo removed from the project; stale-content refreshes rate-limited
 

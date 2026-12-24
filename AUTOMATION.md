@@ -223,7 +223,8 @@ scalar it traded against. Three writers, all `fcntl`-locked via
 [`data/filter_state.py`](data/filter_state.py):
 
 - `filter_check.py` (cron) — writes BTC + SPY scalars after a flip-triggered
-  rebalance.
+  rebalance. A flip whose rebalance was blocked or failed is NOT written: it
+  stays pending and the next 4h run retries it (2026-12-24).
 - `scripts/daily_crypto_rebalance.py` (cron) — writes `btc_scalar` after the
   daily fire, via `_sync_btc_filter_state` (which writes **the scalar only**,
   not `btc_price`/`btc_ma125` — so after a daily fire those two fields can lag

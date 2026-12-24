@@ -127,3 +127,19 @@ def test_submit_orders_blocked_sell_recorded_in_results(broker):
     assert len(results) == 1
     assert results[0]["status"] == "error"
     assert "pre-submit guard" in results[0]["error"]
+
+
+@pytest.mark.parametrize("symbol", ["WST", "WSM", "NWS", "NWSA"])
+def test_position_map_keeps_priced_stocks_that_look_like_warrants(broker, symbol):
+    """2026-12-24: WST matched a warrant spelling pattern, vanished from the
+    position map, and reconciliation blocked the SPY-flip rebalance."""
+    broker.api.list_positions.return_value = [_mock_position(symbol, 8)]
+    assert broker.get_position_map() == {symbol: 8.0}
+
+
+def test_position_map_drops_unpriced_corporate_action_deposits(broker):
+    """The HOLX-merger CVR: Alpaca returns None for every price field."""
+    cvr = _mock_position("436CVR021", 45)
+    cvr.market_value = cvr.current_price = cvr.unrealized_pl = None
+    broker.api.list_positions.return_value = [cvr, _mock_position("WST", 8)]
+    assert broker.get_position_map() == {"WST": 8.0}

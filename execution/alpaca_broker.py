@@ -18,7 +18,6 @@ suitable for our API endpoints.
 """
 
 import os
-import re
 import time
 import logging
 from dataclasses import dataclass
@@ -32,28 +31,19 @@ log = logging.getLogger("fire.broker")
 # Load .env from project root
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
-# Patterns for non-tradeable symbols deposited via corporate actions
-# (CVRs, warrants, rights, spinoff stubs). These have no market price
-# and cannot be bought or sold through normal order flow.
-_NON_TRADEABLE_RE = re.compile(
-    r"CVR|WS$|WS[A-Z]$|\.WS|\.RT|WHEN$|\d{3,}[A-Z]{2,}\d{2,}",
-    re.IGNORECASE,
-)
-
-
-def is_non_tradeable(symbol: str) -> bool:
-    """Detect symbols deposited via corporate actions (CVRs, warrants, etc.)."""
-    return bool(_NON_TRADEABLE_RE.search(symbol))
-
 
 def _is_position_non_tradeable(position) -> bool:
-    """Check symbol pattern AND whether Alpaca returned pricing data."""
-    all_prices_none = (
+    """True for corporate-action deposits (CVRs, rights) Alpaca can't price.
+
+    Judged on the missing prices only, never on the ticker's spelling: a
+    warrant pattern (`WS[A-Z]$`) used to hide WST, an ordinary S&P 500
+    stock, and blocked the 2026-12-24 SPY flip (HISTORY.md).
+    """
+    return (
         position.market_value is None
         and position.current_price is None
         and position.unrealized_pl is None
     )
-    return is_non_tradeable(position.symbol) or all_prices_none
 
 
 # Account metadata: maps account number to name, strategy, and live status.

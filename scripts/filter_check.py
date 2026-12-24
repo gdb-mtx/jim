@@ -38,6 +38,10 @@ ACCOUNT_FILTERS = {
 
 VALID_SCOPES = ("all", "spy", "btc")
 
+# Rebalance outcomes that leave the account where the new filter wants it.
+# Anything else (blocked, locked, errored) keeps the flip pending.
+_FLIP_DONE_STATUSES = ("executed", "no_trades")
+
 # VIX9D/VIX3M at or above this = deep backwardation — the tail-leg entry
 # signal. Alerts + drives the A3 paper pilot (execution/tail_leg.py, which
 # owns the threshold); real-money tail adoption stays a manual decision on
@@ -420,12 +424,19 @@ def _run_check(args, source: str):
         result = rebalance_account(account, source="filter_monitor", dry_run=args.dry_run, log=log)
         results.append(result)
 
-    # Persist the flip. `track_flips` stamps `last_spy_flip` /
-    # `last_btc_flip` when the scalar actually differs.
+    # Persist the flip, but only if every account it drives was rebalanced.
+    # The saved scalar means "what the book was last traded against", so an
+    # untraded flip stays pending and the next 4h run tries again (2026-12-24:
+    # a blocked rebalance was saved as done and never retried).
+    # `track_flips` stamps `last_spy_flip` / `last_btc_flip` on a real change.
+    pending = {
+        f"{ACCOUNT_FILTERS[r['account']]}_scalar"
+        for r in results if r["status"] not in _FLIP_DONE_STATUSES
+    }
     if not args.dry_run:
         filter_state.update_fields(
-            current,
-            track_flips=tuple(k for k in ("spy_scalar", "btc_scalar") if k in current),
+            {k: v for k, v in current.items() if k not in pending},
+            track_flips=tuple(k for k in ("spy_scalar", "btc_scalar") if k in current and k not in pending),
         )
 
     # Summary notification
@@ -434,11 +445,17 @@ def _run_check(args, source: str):
     change_str = ", ".join(changes)
     if args.dry_run:
         notify("Jim Filter Monitor (DRY RUN)", f"{change_str}. Would rebalance {len(accounts_to_rebalance)} accounts.")
+    elif pending:
+        blocked = "; ".join(
+            f"acct {r['account']} {r['status']}: {r.get('reason') or r.get('error') or 'see log'}"
+            for r in results if r["status"] not in _FLIP_DONE_STATUSES
+        )
+        log.error(f"FLIP NOT TRADED ({change_str}) — will retry next run. {blocked}")
+        notify("Jim Filter Monitor — NOT TRADED", f"{change_str}. Retrying next run. {blocked}"[:220])
     elif executed:
         notify("Jim Filter Monitor", f"{change_str}. Rebalanced {len(executed)} accounts, {total_orders} orders.")
     else:
-        skipped = [r for r in results if r["status"] != "executed"]
-        notify("Jim Filter Monitor", f"{change_str}. {len(skipped)} accounts skipped (check log).")
+        notify("Jim Filter Monitor", f"{change_str}. No trades needed.")
 
     log.info(f"Filter check complete: {change_str}")
     for r in results:
