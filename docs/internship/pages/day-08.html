@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 8: what a limit costs</title>
+<meta name="claude:search" content="An interactive lesson on constraints and shadow prices. Three industry names stretch and squeeze as a limit tightens, a curve shows what the limit costs, and a game asks the reader to catch the confident mistake. Also: Lagrange multiplier, dual price, sector cap, spotting AI errors.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+.gm{border-top:1px solid var(--hair);margin-top:22px}.gm button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--hair);border-radius:0;padding:20px 0;font-size:20px;font-weight:400;line-height:1.4}.gm button:hover{color:var(--wine)}.gm .hit{font-weight:600;color:var(--wine)}.gm .miss{opacity:.5}#words{height:clamp(120px,17vw,200px)}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<div class="two"><div><h1>What a limit costs</h1><p class="lead">Tell the optimizer it can’t hold too many chip makers, and it has to settle for something riskier. The question is how much riskier.</p></div><div style="align-self:end"><div class="c"><label class="l" for="cap"><span>Most you may hold in chips</span><output id="capO"></output></label><input id="cap" type="range" min="10" max="100" value="45" step="1"></div></div></div><div class="words" id="words" style="margin:30px 0 34px"><div style="background:var(--calm)"><svg data-w="CHIPS" data-s="120" aria-hidden="true"></svg></div><div style="background:var(--mid)"><svg data-w="HEALTH" data-s="110" aria-hidden="true"></svg></div><div style="background:var(--wild)"><svg data-w="OIL" data-s="130" aria-hidden="true"></svg></div></div>
+<div class="two"><div><div class="num" id="mu"></div><p id="mt" style="margin-top:10px"></p></div><div><svg id="cv" role="img" aria-label="Lowest risk for each limit"></svg></div></div>
+</div></section>
+<section class="b "><div>
+<h2>One of these is wrong</h2><p>Claude sounds just as sure when it is mistaken. Each round has three statements, and one is false. Tap it.</p><div class="gm" id="gm"></div><p id="gr" aria-live="polite" style="min-height:3.2em;margin-top:18px"></p><div class="btns"><button id="nx" type="button">Next round</button></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">Six made-up stocks, two in each industry. Keep your own list of what Claude gets wrong. You will want it on the last day.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+const SG=[1.2,1.35,1.5,1.7,1.9,2.2],I=[0,0,1,1,2,2],A=range(6,i=>range(6,j=>SG[i]*SG[j]*(i==j?1:I[i]==I[j]?[.5,.45,.7][I[i]]:.22)*252)),mul=w=>A.map(a=>sum(a.map((v,j)=>v*w[j]))),risk=w=>Math.sqrt(sum(mul(w).map((v,i)=>v*w[i])));
+const px=(y,t)=>{let lo=Math.min(...y)-t-1,hi=Math.max(...y);for(let i=0;i<50;i++){const m=(lo+hi)/2;sum(y.map(v=>Math.max(v-m,0)))>t?lo=m:hi=m}return y.map(v=>Math.max(v-hi,0))};
+const best=c=>{let be=0;A.forEach(a=>be=Math.max(be,sum(a)));const go=P=>{let w=P(Array(6).fill(1/6));for(let k=0;k<500;k++){const m=mul(w);w=P(w.map((v,i)=>v-m[i]/be))}return w};let w=go(y=>px(y,1));if(w[0]+w[1]>c+1e-9)w=go(y=>[...px(y.slice(0,2),c),...px(y.slice(2),1-c)]);return w};
+const Cx=range(46,i=>.1+i*.02),Ry=Cx.map(c=>risk(best(c))),free=best(1),fc=free[0]+free[1];
+let c0,r0,mu;const cv=plot('cv',260,(w,h)=>{const lo=Math.min(...Ry)-.2,hi=Math.max(...Ry)+.2,x=c=>(c-.1)/.9*(w-10)+5,y=v=>h-30-(v-lo)/(hi-lo)*(h-50),d=.16;return `<path d="${line(Ry,i=>x(Cx[i]),y)}" fill="none" stroke="var(--ink)" stroke-width="2"/><line x1="${x(c0-d)}" x2="${x(c0+d)}" y1="${y(r0+mu*d)}" y2="${y(r0-mu*d)}" stroke="var(--wine)" stroke-width="2"/><circle cx="${x(c0)}" cy="${y(r0)}" r="7" fill="var(--wine)"/><text x="5" y="${h-6}">limit 10%</text><text x="${w-5}" y="${h-6}" text-anchor="end">no limit</text><text x="${w-5}" y="14" text-anchor="end">lowest risk you can reach</text>`});
+on('cap',()=>{c0=val('cap')/100;const w=best(c0);r0=risk(w);mu=Math.max((risk(best(c0-.005))-risk(best(c0+.005)))/.01,0);const g=[0,1,2].map(k=>w[2*k]+w[2*k+1]);[...$('words').children].forEach((e,k)=>{e.style.width=g[k]*100+'%';e.style.padding=g[k]<.05?'14px 1px':'';e.title=pct(g[k]*100)});set('capO',pct(c0*100));
+ set('mu',mu<.02?'Free':(mu/100).toFixed(2)+' points');set('mt',mu<.02?`This limit costs nothing. Left alone, the optimizer would hold ${pct(fc*100)} in chips anyway, so you are not in its way. The portfolio swings ${r0.toFixed(1)}% in a typical year.`:`less yearly jumpiness for each extra 1% you allow in chips. That is the going price of this limit. It is the slope of the line touching the curve. Right now the portfolio swings ${r0.toFixed(1)}% in a typical year.`);cv()});
+const G=[[['SPY holds about 500 companies, weighted by size.','Jim re-picks its stocks every 21 trading days.','Jim\u2019s industry labels show what each company did at the time.'],2,'They would come from today\u2019s table. A company that changed business is labelled by what it is now, and you should write that down.'],[['Twice the jumpiness gets half the money.','The tests pass, so the result is right.','A limit you never reach has a price of zero.'],1,'A passing test only counts if it would have failed when the code was wrong. Break the code and find out.'],[['If you lose 50%, a gain of 50% gets you back.','A market order fixes the number of shares, not the price.','Volatility says nothing about direction.'],0,'You need 100%. This one sounds right because the numbers match.'],[['A convex problem has no second-best valley to get stuck in.','Fifteen stocks always give you the protection of fifteen.','Shrinkage trades a little truth for steadier answers.'],1,'Only if they don\u2019t move together. The word \u201calways\u201d is worth a second look.'],[['The new rule won on the data through 2022, so it will win next year.','A backtest can\u2019t see companies that dropped out of the list.','Selling right after buying costs you the spread.'],0,'A backtest is evidence, not a promise.']];
+let k=0;const deal=()=>{$('gm').innerHTML=G[k][0].map((t,i)=>`<button type="button" id="s${i}">${t}</button>`).join('');set('gr',`Round ${k+1} of ${G.length}.`);G[k][0].forEach((t,i)=>click('s'+i,()=>{const y=i==G[k][1];$('s'+i).className=y?'hit':'miss';set('gr',y?'Caught it. '+G[k][2]:'That one is true. Look again.')}))};deal();click('nx',()=>{k=(k+1)%G.length;deal()});
+asks(["Add the industry limit, solve it with scipy’s linprog, and list which limits bind and what each multiplier is.", "Pick one multiplier. Loosen that limit slightly, solve again, and show whether the risk fell by what the multiplier promised.", "Here are three things you told me today. Try to prove each one wrong."]);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 11: leave it alone</title>
+<meta name="claude:search" content="An interactive lesson on trading costs and the L1 penalty. A slider widens a quiet zone in which wanted trades snap to nothing, and a calculator adds up a year of costs. Also: soft thresholding, lasso, proximal operator, turnover, slippage.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+.tr{display:grid;grid-template-columns:4.4em minmax(0,1fr) 7em;gap:16px;align-items:center;border-top:1px solid var(--hair);min-height:46px}.tr b{font-weight:600}.tr span:last-child{text-align:right;font-variant-numeric:tabular-nums}.tr i{position:relative;display:block;height:26px}.tr i u{position:absolute;top:0;bottom:0;border-radius:2px;transition:left .25s,width .25s}.tr .z{top:-10px;bottom:-10px;background:var(--mid);opacity:.38;border-radius:0}.tr .a{border:1px solid var(--soft)}.words{margin:26px 0 0}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<div class="two"><div><h1>Leave it alone</h1><p class="lead">Every trade costs a little. A small penalty on trading does something surprising: small changes don’t shrink, they vanish.</p><div class="c"><label class="l" for="lam"><span>The penalty on trading</span><output id="lamO"></output></label><input id="lam" type="range" min="0" max="5" value="1.2" step="0.1"></div><div class="num" id="nt" style="margin-top:24px"></div><p id="nx" style="margin-top:10px"></p><div class="words" style="height:92px"><div style="background:var(--wild)" id="wa"><svg data-w="TRADE" data-s="120" aria-hidden="true"></svg></div><div style="background:var(--mid)" id="wb"><svg data-w="STAY" data-s="110" aria-hidden="true"></svg></div></div></div><div><div id="rows"></div><p class="s" style="margin-top:14px">The outline is the change the optimizer wanted, in points of the portfolio. The solid bar is what it does. The band is the quiet zone.</p></div></div>
+</div></section>
+<section class="b dark"><div>
+<h2>A year of small costs</h2><div class="two"><div><p>Jim trades about 12 times a year. Its tests assume 0.05% each time the whole portfolio is replaced.</p><div class="c"><label class="l" for="tv"><span>Share of the portfolio replaced each time</span><output id="tvO"></output></label><input id="tv" type="range" min="0" max="100" value="40" step="5"><p class="s">A guess. Find the real figure with Claude.</p></div><div class="c"><label class="l" for="cs"><span>Cost of replacing everything once</span><output id="csO"></output></label><input id="cs" type="range" min="0.01" max="0.5" value="0.05" step="0.01"></div></div><div><div class="num" id="yc"></div><p id="yt" style="margin-top:10px"></p><svg id="ye" role="img" aria-label="Cost over ten years" style="margin-top:18px"></svg></div></div>
+</div></section>
+<section class="b tint"><div>
+<h2>Can you say why?</h2><div class="qs" id="qs"></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">The eight wanted changes are made up. To keep it simple, the page looks at each stock alone. In your solver the weights must also add up.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+const N=['WST','SN','MPC','CNC','CRL','HPE','AMD','DELL'],D=[2.6,-.8,1.1,-3.7,.5,-1.6,4.3,-2.4],X=v=>50+v/5.2*50;
+$('rows').innerHTML=N.map((n,i)=>`<div class="tr"><b>${n}</b><i><u class="z" id="z${i}"></u><u class="a" style="left:${Math.min(50,X(D[i]))}%;width:${Math.abs(D[i])/5.2*50}%"></u><u id="f${i}" style="background:${D[i]>0?'light-dark(#a3a66c,#b9bb8c)':'light-dark(#b87f8e,#b5838f)'}"></u></i><span id="t${i}"></span></div>`).join('');
+on('lam',()=>{const l=val('lam'),S=D.map(d=>Math.sign(d)*Math.max(Math.abs(d)-l,0)),n=S.filter(Boolean).length,a=sum(D.map(Math.abs)),b=sum(S.map(Math.abs));set('lamO',l.toFixed(1));S.forEach((s,i)=>{$('z'+i).style.left=50-l/5.2*50+'%';$('z'+i).style.width=l/5.2*100+'%';$('f'+i).style.left=Math.min(50,X(s))+'%';$('f'+i).style.width=Math.abs(s)/5.2*50+'%';set('t'+i,s?(s>0?'buy ':'sell ')+Math.abs(s).toFixed(1):'leave it')});
+ set('nt',`${n} of 8 trade`);set('nx',`${n==8?'Everything trades, however small the change.':n?`${8-n} wanted to change a little and don\u2019t.`:'Nothing is worth the bother.'} ${pct(b/a*100)} of the wanted trading is left.`);$('wa').style.width=n/8*100+'%';$('wb').style.width=100-n/8*100+'%';$('wa').style.display=n?'':'none';$('wb').style.display=n<8?'':'none'});
+let c=0;const ye=plot('ye',170,(w,h)=>{const L=96192*(1-(1-c)**10),m=Math.max(L*1.15,400),b=w/10;return range(10,i=>{const v=96192*(1-(1-c)**(i+1)),H=v/m*(h-30);return `<rect x="${i*b+3}" y="${h-22-H}" width="${b-6}" height="${H}" fill="var(--wild)"/><text x="${i*b+b/2}" y="${h-4}" text-anchor="middle">${i+1}</text>`}).join('')});
+on('tv cs',()=>{const t=val('tv')/100,k=val('cs')/100;c=1-(1-t*k)**12;set('tvO',pct(t*100));set('csO',pct(k*100,2));set('yc',pct(c*100,2)+' a year');set('yt',`or ${usd(96192*c)} a year on Jim\u2019s pretend ${usd(96192)}. The bars add it up over ten years, if the account never grew.`);ye()});
+quiz([["The penalty is on the size of the change. Why do small changes land on exactly zero, and not just get smaller?", ["Its pull is just as strong near zero as far away", "Because of rounding", "Because it is a very large penalty"], 0, "A squared penalty gets weaker and weaker near zero, so it never finishes the job. This one keeps pushing with full force until there is nothing left."], ["The penalty is enormous. What does the portfolio do?", ["Never trades again", "Trades everything at once", "Sells everything"], 0, "Then it quietly turns into whatever you happened to own. Doing nothing is a choice as well."], ["You add the penalty and change the history window in the same run. The result improves. What did you learn?", ["Both help", "You can’t tell which one did it", "The penalty helps"], 1, "Change one thing at a time, or you will be explaining a mystery."]]);
+asks(["Measure how much of the portfolio Jim really replaces at each rebalance through 2022, then work out the yearly cost.", "Add the penalty for changing positions, with the old weight as the center. Test that small changes land on exactly zero.", "What would the comparison look like if trading really cost five times more?"]);
+}
+</script>
+</body>
+</html>

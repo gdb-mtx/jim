@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 4: the way back up</title>
+<meta name="claude:search" content="An interactive lesson on losses, drawdown and backtest cheating. A word stretches to show the gain needed after a loss, the same ten years get shuffled into different falls, and a rule that peeks at tomorrow turns noise into riches. Also: compounding, max drawdown, Calmar ratio, look-ahead bias.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+.lg{display:grid;gap:14px}.lg svg{height:clamp(64px,9vw,112px);transition:width .3s cubic-bezier(.6,0,.2,1)}.lg p{margin:6px 0 0}.yr{display:flex;gap:4px;align-items:flex-end;height:90px;margin:18px 0 4px}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<div class="two"><div><h1>The way back up</h1><p class="lead">Lose half and you need to double what is left. Losses and gains don’t weigh the same.</p><div class="c"><label class="l" for="loss"><span>You lose</span><output id="lossO"></output></label><input id="loss" type="range" min="5" max="90" value="50" step="1"></div><div class="num" id="need" style="margin-top:26px"></div><p id="nt" style="margin-top:8px"></p></div>
+<div class="lg" style="align-content:center"><div style="color:light-dark(#b87f8e,#b5838f)"><svg data-w="LOST" data-s="130" id="wl" aria-hidden="true"></svg><p class="s" id="l1"></p></div><div style="color:light-dark(#8f9258,#b9bb8c)"><svg data-w="NEEDED" data-s="130" id="wn" aria-hidden="true"></svg><p class="s" id="l2"></p></div></div></div>
+</div></section>
+<section class="b "><div>
+<h2>The same ten years, in a different order</h2><div class="two"><div><p>These ten yearly results are made up. Shuffle them. Where you finish never changes. How it feels on the way does.</p><div class="btns"><button id="mix" class="go" type="button">Shuffle the years</button><button id="bad" type="button">Worst order</button><button id="good" type="button">Kindest order</button></div><div class="trio" style="margin-top:30px"><div><div class="num" id="cg"></div><p class="s">growth a year (CAGR)</p></div><div><div class="num" id="md"></div><p class="s">worst fall from a peak</p></div><div><div class="num" id="cm"></div><p class="s">growth divided by worst fall (Calmar)</p></div></div></div><div><svg id="yr" role="img" aria-label="Value over ten years"></svg></div></div>
+</div></section>
+<section class="b dark"><div>
+<h2>How to look brilliant: peek</h2><div class="two"><div><p>This price is pure noise, so there is nothing to find. The rule is simple: own it only on days it rises.</p><p>One version waits for the close and trades the next day. The other uses the close it is trading on, which it couldn't have known yet.</p><div class="btns"><button id="noise" type="button">New noise</button></div></div><div><div class="trio" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="num" id="ho"></div><p class="s">honest, from $100 after a year</p></div><div><div class="num" id="pe" style="color:var(--wine)"></div><p class="s">peeking, from $100 after a year</p></div></div></div></div><svg id="pk" role="img" aria-label="Honest and peeking results" style="margin-top:26px"></svg><p class="s" style="margin-top:12px">The upper line peeks. In the code, one small <code>shift(1)</code> is all that stands between the two.</p>
+</div></section>
+<section class="b tint"><div>
+<h2>Can you say why?</h2><div class="qs" id="qs"></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">Everything on this page is made up, so you can break it freely. The real numbers are yours to find today.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+on('loss',()=>{const l=val('loss')/100,n=l/(1-l),m=Math.max(l,n);set('lossO',pct(l*100));set('need','+'+(n*100).toFixed(0)+'%');set('nt',`to get back to where you were. ${usd(100)} becomes ${usd(100-l*100)}, and that has to climb all the way up again.`);$('wl').style.width=Math.max(l/m*100,8)+'%';$('wn').style.width=n/m*100+'%';set('l1','A fall of '+pct(l*100));set('l2','A gain of '+pct(n*100))});
+const Y0=[22,-8,15,30,-25,12,9,-18,26,7];let Y=[...Y0],sd4=11;
+const stat=a=>{let v=100,p=100,d=0;const V=[100];a.forEach(r=>{v*=1+r/100;V.push(v);p=Math.max(p,v);d=Math.min(d,v/p-1)});return{V,d,g:(v/100)**(1/a.length)-1}};
+const yr=plot('yr',300,(w,h)=>{const s=stat(Y),hi=Math.max(...s.V)*1.05,lo=Math.min(...s.V,100)*.92,x=i=>26+i/10*(w-60),y=v=>h-28-(v-lo)/(hi-lo)*(h-50);let p=0;const pk=s.V.map(v=>p=Math.max(p,v));
+ return `<path d="${line(pk,x,y)}${[...s.V].reverse().map((v,i)=>'L'+x(10-i)+' '+y(v)).join('')}Z" fill="var(--wild)" opacity=".55"/><path d="${line(s.V,x,y)}" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/>`+s.V.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="var(--ink)"/>`+(i?`<text x="${x(i-.5)}" y="${h-6}" text-anchor="middle" font-size="13">${Y[i-1]>0?'+':'\u2212'}${Math.abs(Y[i-1])}</text>`:'')).join('')+`<text x="${x(10)-6}" y="${y(s.V[10])-14}" text-anchor="middle" style="fill:var(--ink)">${usd(s.V[10])}</text>`});
+const ys=()=>{const s=stat(Y);set('cg',pct(s.g*100,1));set('md',pct(s.d*100,0));set('cm',(s.g/-s.d).toFixed(2));yr()};ys();
+click('mix',()=>{const r=dice(sd4++);Y=[...Y0].map(v=>[r(),v]).sort((a,b)=>a[0]-b[0]).map(v=>v[1]);ys()});
+click('bad',()=>{const n=Y0.filter(v=>v<0),p=Y0.filter(v=>v>0);Y=[...p.slice(0,4),...n,...p.slice(4)];ys()});click('good',()=>{Y=[-8,22,15,-18,26,30,-25,12,9,7];let b=stat(Y).d;const r=dice(5);for(let i=0;i<4000;i++){const q=[...Y0].map(v=>[r(),v]).sort((a,c)=>a[0]-c[0]).map(v=>v[1]),d=stat(q).d;if(d>b){b=d;Y=q}}ys()});
+let s4=2,H,K;const pk=plot('pk',280,(w,h)=>{const hi=Math.max(...K,...H)*1.05,lo=Math.min(...H,...K)*.94,x=i=>i/252*w,y=v=>h-(Math.log(v)-Math.log(lo))/(Math.log(hi)-Math.log(lo))*h;return `<path d="${line(H,x,y)}" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="${line(K,x,y)}" fill="none" stroke="var(--wine)" stroke-width="2"/>`});
+const nz=()=>{const r=dice(s4),m=range(253,()=>bell(r)*1.1);let h=100,k=100;H=[100];K=[100];for(let i=1;i<=252;i++){h*=1+(m[i-1]>0?m[i]:0)/100;k*=1+(m[i]>0?m[i]:0)/100;H.push(h);K.push(k)}set('ho',usd(h));set('pe',usd(k));pk()};nz();click('noise',()=>{s4++;nz()});
+quiz([["You are down 20%, then up 20%. Where are you?", ["Back to even", "Down 4%", "Up 4%"], 1, "$100 falls to $80, and 20% of $80 is only $16. You end at $96."], ["Two strategies each earned 10% a year. The first fell 15% at its worst, the second 40%. Which has the higher Calmar?", ["The first", "The second", "They are equal"], 0, "10 divided by 15 is about 0.67. 10 divided by 40 is 0.25. Same growth, very different ride."], ["A backtest decides using today’s closing price, and buys at that same close. What is wrong?", ["Nothing", "It couldn’t know the close before it traded", "It trades too often"], 1, "It saw the answer first. Real trading has to wait until the next day."]]);
+asks(["Remove the shift(1) on the SPY filter in the backtest, show me how the results change, then put it back and prove it is back.", "List three ways this backtest could be fooling us, and how you would check each one.", "List SPY’s five worst falls since 2005 and how long each took to recover. Tell me how you defined a recovery."]);
+}
+</script>
+</body>
+</html>

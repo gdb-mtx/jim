@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 10: how lucky can you get?</title>
+<meta name="claude:search" content="A guess-first game about luck. The reader guesses how well the best of many coin-flip strategies does, then releases them and sees. A scoreboard then checks a real result against a pass mark set earlier. Also: multiple testing, data mining, p-hacking, survivorship.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+.chk{border-top:1px solid var(--hair);padding:14px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px}.chk b{font-weight:600}.chk span:last-child{font-weight:600}.ok{color:light-dark(#6d7034,#b9bb8c)}.ko{color:var(--wine)}.g2{display:grid;grid-template-columns:minmax(0,1fr) 96px 96px;gap:10px 14px;align-items:center}.g2 input{width:96px;font:16px/1.2 "Familjen Grotesk",Arial,sans-serif;min-height:42px;padding:6px 10px;text-align:right;border:1px solid var(--soft);background:transparent;color:var(--ink);border-radius:3px}.g2 .s{text-align:right}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<div class="two"><div><h1>How lucky can you get?</h1><p class="lead">A hundred people flip coins for 13 years and call it investing. None of them has any skill. How good does the best one look?</p><div class="c"><label class="l" for="gs"><span>Your guess: the best one earns, a year</span><output id="gsO"></output></label><input id="gs" type="range" min="0" max="40" value="8" step="1"></div><div class="c"><label class="l" for="nn"><span>How many people are flipping</span><output id="nnO"></output></label><input id="nn" type="range" min="1" max="1000" value="100" step="1"></div><div class="btns"><button id="fl" class="go" type="button">Let them flip</button></div></div><div style="align-self:end"><div class="num" id="bs"></div><p id="bt" style="margin-top:10px;min-height:5em"></p></div></div><svg id="ln" role="img" aria-label="Results of coin-flip strategies" style="margin-top:18px"></svg>
+</div></section>
+<section class="b "><div>
+<h2>Your result against your pass mark</h2><div class="two"><div><p>Type in what your comparison found, on data through 2022 only. The pass mark comes from Day 5, if you set it in this browser.</p><div class="g2"><span></span><span class="s">Jim today</span><span class="s">Your rule</span><label for="ga">Growth a year (%)</label><input id="ga" type="number" step="0.1" aria-label="Growth, Jim today"><input id="gb" type="number" step="0.1" aria-label="Growth, your rule"><label for="da">Worst fall (%)</label><input id="da" type="number" step="0.1" aria-label="Worst fall, Jim today"><input id="db" type="number" step="0.1" aria-label="Worst fall, your rule"><label for="sh">Reshuffled histories your rule wins (%)</label><span></span><input id="sh" type="number" step="1"></div></div><div><div id="ck"></div><p class="s" id="cs" style="margin-top:14px"></p></div></div>
+</div></section>
+<section class="b tint"><div>
+<h2>Can you say why?</h2><div class="qs" id="qs"></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">Each made-up strategy has no edge at all, and is about as jumpy as the stock market.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+let seed=17,W=[],open=0;const M=156,q=.18/Math.sqrt(12);
+const ln=plot('ln',w=>!open?120:w<600?260:380,(w,h)=>{const x=i=>i/M*w,y=v=>h*.62-Math.log(v)*h*.24;if(!open)return `<line x1="0" x2="${w}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ink)" stroke-dasharray="2 5"/><text x="0" y="${y(1)-12}">$100 each, waiting</text>`;const b=W.reduce((a,v,i)=>v[M]>W[a][M]?i:a,0);
+ return W.slice(0,140).map(v=>`<path d="${line(v.filter((_,i)=>i%3==0),i=>x(i*3),y)}" fill="none" stroke="var(--mid)" stroke-width="1" opacity=".7"/>`).join('')+`<line x1="0" x2="${w}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ink)" stroke-dasharray="2 5"/><path d="${line(W[b],x,y)}" fill="none" stroke="var(--wine)" stroke-width="3" stroke-linejoin="round"/><text x="${w-4}" y="${Math.max(y(W[b][M])-14,16)}" text-anchor="end" style="fill:var(--wine)">${usd(100*W[b][M])}</text>`});
+const lab=()=>{set('gsO',pct(val('gs')));set('nnO',val('nn').toLocaleString('en-US'))};
+const hide=()=>{open=0;lab();set('bs','?');set('bt','Move the first slider to your guess, then let them flip.');ln()};on('gs nn',hide);
+click('fl',()=>{const r=dice(seed++),n=val('nn');W=range(n,()=>{let v=1;return range(M+1,k=>k?v*=Math.exp(bell(r)*q):1)});open=1;const c=W.map(v=>(v[M]**(1/13)-1)*100),b=Math.max(...c),g=val('gs');set('bs',pct(b,1)+' a year');set('bt',`is the best of ${n.toLocaleString('en-US')}, from nothing but luck. The one in the middle made ${pct(mid(c),1)}. You guessed ${pct(g)}${Math.abs(g-b)<1.5?', which is very close.':g<b?', so luck did better than you expected.':', so luck did worse than you expected.'} ${n>140?'The chart draws 140 of them, plus the winner.':''}`);ln()});
+const P=store('jim-pass',{a:2,b:1,c:80}).o;on('ga gb da db sh',()=>{const v=i=>$(i).value===''?null:Math.abs(val(i))*(i[0]=='g'?Math.sign(val(i))||1:1),A=v('ga'),B=v('gb'),C=v('da'),E=v('db'),H=v('sh');const row=(t,ok,x)=>`<div class="chk"><span>${t}</span><span class="${ok==null?'s':ok?'ok':'ko'}">${ok==null?'waiting':x+(ok?', passes':', misses')}</span></div>`;const f=C!=null&&E!=null?C-E:null,g=A!=null&&B!=null?A-B:null;
+ $('ck').innerHTML=row(`Worst fall shrinks by at least ${P.a} point${P.a==1?'':'s'}`,f==null?null:f>=P.a-1e-9,f==null?'':f.toFixed(1))+row(`Growth drops by no more than ${P.b} point${P.b==1?'':'s'}`,g==null?null:g<=P.b+1e-9,g==null?'':g.toFixed(1))+row(`Wins at least ${P.c}% of reshuffled histories`,H==null?null:H>=P.c,H==null?'':pct(H));
+ set('cs',f!=null&&g!=null&&C&&E?`Calmar: ${(A/C).toFixed(2)} for Jim today, ${(B/E).toFixed(2)} for your rule. A miss is a result too. Write it down the same way.`:'After trading costs. A miss is a result too.')});
+quiz([["You tried 20 versions of the rule, and the best one passes. What do you report?", ["The best one", "All 20 tries, and that this was the best of them", "The average"], 1, "The best of 20 is supposed to look good. Without the other 19, nobody can tell it from luck, and that includes you."], ["Your rule misses the pass mark by a hair. What now?", ["Lower the mark a little", "Report a miss", "Try other dates until it passes"], 1, "The mark was set for exactly this moment. A near miss can still be worth writing about."]]);
+asks(["Run the old rule against mine on data through the end of 2022 only. Show me the numbers with no adjectives.", "Simulate 100 coin-flip strategies over 13 years and chart the best one. Then tell me how that changes how you read my result.", "List every version we have tried so far, including the ones that failed."]);
+}
+</script>
+</body>
+</html>

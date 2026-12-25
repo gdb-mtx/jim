@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jim, day by day</title>
+<meta name="claude:search" content="Fourteen interactive lessons, one a day over three weeks, on markets, risk and testing an idea honestly. A contents page lists the days, and each opens a page where stretched lettering and sliders do the explaining. Pale lilac, moss and rose, quiet modern type. Also: trading basics course, portfolio optimization workbook, internship lessons.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+html,body{height:100%}
+#home h1{max-width:9em}#home h2{margin:56px 0 10px;font-size:20px;letter-spacing:0;font-weight:600}
+.ls a{display:grid;grid-template-columns:3.2em minmax(0,1.25fr) minmax(0,1fr) 6.4em;gap:18px;align-items:baseline;border-top:1px solid var(--hair);padding:15px 0;color:inherit;text-decoration:none}
+.ls .n{font:480 24px/1 Anybody,"Familjen Grotesk",sans-serif;font-stretch:120%;color:var(--wine);font-variant-numeric:tabular-nums}
+.ls .t{font:480 clamp(21px,2.6vw,32px)/1.15 Anybody,"Familjen Grotesk",sans-serif;font-stretch:104%;letter-spacing:-.015em;transition:font-stretch .35s}.ls a:hover .t,.ls a:focus-visible .t{font-stretch:128%}.ls .d{text-align:right}
+#view{height:100%;display:flex;flex-direction:column}#view[hidden],#home[hidden]{display:none}
+nav{display:flex;gap:6px;align-items:center;padding:6px max(3vw,12px);border-bottom:1px solid var(--hair);background:var(--paper)}nav a{color:inherit;text-decoration:none;font-weight:500;padding:9px 12px;min-height:44px}nav a:hover{color:var(--wine)}nav b{flex:1;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}nav a[aria-disabled=true]{opacity:.3;pointer-events:none}
+iframe{flex:1;width:100%;border:0;display:block}
+@media(max-width:820px){.ls a{grid-template-columns:2.4em minmax(0,1fr) auto;gap:4px 12px}.ls .s:not(.d){grid-column:2/-1;grid-row:2}}@media(max-width:480px){nav b{font-size:15px}nav a{padding:9px 6px}}
+</style>
+</head>
+<body>
+<main id="home"><section class="b tint first" style="min-height:100%"><div><h1>Jim, day by day</h1><p class="lead">One page a day to play with and come back to. Nothing here tells you the answer you are looking for that day.</p><h2>Understand the machine</h2><div class="ls"><a href="#day-1"><span class="n">1</span><span class="t">How Jim trades</span><span class="s">Orders, the spread, and three dials</span><span class="s d">Mon Dec 28</span></a><a href="#day-2"><span class="n">2</span><span class="t">Above or below</span><span class="s">The market, and facts against guesses</span><span class="s d">Tue Dec 29</span></a><a href="#day-3"><span class="n">3</span><span class="t">How jumpy?</span><span class="s">Volatility, and sharing out risk</span><span class="s d">Wed Dec 30</span></a><a href="#day-4"><span class="n">4</span><span class="t">The way back up</span><span class="s">Losses, scores, and how to cheat</span><span class="s d">Thu Dec 31</span></a></div><h2>Build the optimizer</h2><div class="ls"><a href="#day-5"><span class="n">5</span><span class="t">Real or luck?</span><span class="s">Momentum, and your pass mark</span><span class="s d">Mon Jan 4</span></a><a href="#day-6"><span class="n">6</span><span class="t">Moving together</span><span class="s">Correlation, and weights that jump</span><span class="s d">Tue Jan 5</span></a><a href="#day-7"><span class="n">7</span><span class="t">Downhill, inside the lines</span><span class="s">The solver, and proof you are done</span><span class="s d">Wed Jan 6</span></a><a href="#day-8"><span class="n">8</span><span class="t">What a limit costs</span><span class="s">The price of a constraint, and confident mistakes</span><span class="s d">Thu Jan 7</span></a><a href="#day-9"><span class="n">9</span><span class="t">Half in, all in</span><span class="s">Cash, borrowing, and one changed digit</span><span class="s d">Fri Jan 8</span></a></div><h2>Find out, and say so</h2><div class="ls"><a href="#day-10"><span class="n">10</span><span class="t">How lucky can you get?</span><span class="s">Chance, and your result against your mark</span><span class="s d">Mon Jan 11</span></a><a href="#day-11"><span class="n">11</span><span class="t">Leave it alone</span><span class="s">The cost of trading</span><span class="s d">Tue Jan 12</span></a><a href="#day-12"><span class="n">12</span><span class="t">Three kinds of bad</span><span class="s">Crises, and other histories</span><span class="s d">Wed Jan 13</span></a><a href="#day-13"><span class="n">13</span><span class="t">Open once</span><span class="s">The sealed data</span><span class="s d">Thu Jan 14</span></a><a href="#day-14"><span class="n">14</span><span class="t">Paper and real</span><span class="s">Taxes, your talk, and the next person</span><span class="s d">Fri Jan 15</span></a></div></div></section></main>
+<div id="view" hidden><nav><a href="#days" id="all">All days</a><b id="nm"></b><a id="pv">Previous</a><a id="nx">Next</a></nav><iframe id="fr" title="The day's page"></iframe></div>
+<script>
+{
+const N=["How Jim trades", "Above or below", "How jumpy?", "The way back up", "Real or luck?", "Moving together", "Downhill, inside the lines", "What a limit costs", "Half in, all in", "How lucky can you get?", "Leave it alone", "Three kinds of bad", "Open once", "Paper and real"],$=i=>document.getElementById(i);
+const go=()=>{const m=location.hash.match(/^#day-(\d+)$/),n=m?+m[1]:0,on=n>=1&&n<=14;$('home').hidden=on;$('view').hidden=!on;if(!on)return;
+ const f='day-'+String(n).padStart(2,'0')+'.html',t=document.documentElement.dataset.theme;if($('fr').dataset.f!=f){$('fr').dataset.f=f;$('fr').src=f}$('nm').textContent=n+'. '+N[n-1];
+ [['pv',n-1],['nx',n+1]].forEach(([i,k])=>{$(i).href='#day-'+k;$(i).setAttribute('aria-disabled',k<1||k>14)})};
+// The day's page follows the viewer's light or dark choice.
+const tint=()=>{try{const t=document.documentElement.dataset.theme,d=$('fr').contentDocument.documentElement;t?d.dataset.theme=t:delete d.dataset.theme}catch(e){}};$('fr').onload=tint;const mo=new MutationObserver(tint);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+addEventListener('hashchange',go);go();
+}
+</script>
+</body>
+</html>

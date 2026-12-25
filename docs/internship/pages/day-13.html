@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 13: open once</title>
+<meta name="claude:search" content="A ceremony for opening sealed test data once. A large word stays shut until five conditions are ticked, then records the moment and asks for a verdict, followed by a slider showing how an edge thins as more people use it. Also: holdout set, test set, pre-registration, alpha decay.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+#sl{height:clamp(130px,23vw,290px);margin:26px 0 20px;background:var(--calm);color:var(--dark);padding:clamp(16px,2.4vw,32px);transition:background .6s}#sl.op{background:var(--wild)}#sl svg{height:100%}.ck{padding:8px 0;display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;border-top:1px solid var(--hair);min-height:56px;cursor:pointer;font-size:18px}.ck input{width:22px;height:22px;accent-color:var(--wine);margin:0}#eg{height:clamp(110px,18vw,220px);margin:10px 0}#eg svg{height:100%;transition:width .3s}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<h1>Open once</h1><p class="lead">How the two rules compare since 2023 has been kept from you. You get one look. After that, it is just more data you have already seen.</p><div id="sl"><svg data-w="SEALED" data-s="120" id="sw" aria-hidden="true"></svg></div><div class="two"><div id="cks"></div><div><div class="btns" style="margin-top:0"><button id="br" class="go" type="button" disabled>Break the seal</button><button id="no" type="button" hidden>Not yet</button></div><p id="st" aria-live="polite" style="min-height:4em"></p><button id="pr" type="button" hidden>That was only a practice run</button></div></div>
+</div></section>
+<section class="b "><div>
+<h2>Write the verdict today</h2><div class="two"><div><p>Whatever it says. A clear no, with evidence, is a full success.</p><div class="fld"><label for="wo">Worst fall, Jim today (%)</label><input id="wo" type="number" step="0.1"></div><div class="fld"><label for="wn">Worst fall, your rule (%)</label><input id="wn" type="number" step="0.1"></div><p style="margin-top:18px"><label for="vd"><b>In one sentence, what did you find?</b></label></p><textarea id="vd" placeholder="Plain words. Someone outside finance should follow it."></textarea></div><div><p><b>The verdict</b></p><p class="box" id="vo"></p><div class="btns"><button id="cp" type="button">Copy</button></div></div></div>
+</div></section>
+<section class="b dark"><div>
+<h2>Who is on the other side?</h2><div class="two"><div><p>Suppose a rule beats the market by 5 points a year while nobody else uses it. Then word gets out.</p><div class="c"><label class="l" for="ff"><span>People using the same rule</span><output id="ffO"></output></label><input id="ff" type="range" min="0" max="100" value="10" step="1"></div><div class="c"><label class="l" for="tc"><span>What trading it costs, in points a year</span><output id="tcO"></output></label><input id="tc" type="range" min="0" max="3" value="0.6" step="0.1"></div></div><div><div id="eg"><svg data-w="EDGE" data-s="130" id="ew" aria-hidden="true"></svg></div><div class="num" id="en"></div><p id="et" style="margin-top:10px"></p></div></div>
+</div></section>
+<section class="b tint"><div>
+<h2>Can you say why?</h2><div class="qs" id="qs"></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">The fading edge is a made-up curve. The seal is only a promise to yourself, kept in this browser.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+const C=['My pass mark was written down before I saw any result.','The code is finished. Nothing changes after this.','I know the exact command I will run, and I will run it once.','I have said what counts as yes and what counts as no.','I have time to write the verdict today.'];
+$('cks').innerHTML=C.map((c,i)=>`<label class="ck"><input type="checkbox" id="k${i}"><span>${c}</span></label>`).join('');const M=store(PAGE+'-seal',{k:[],t:0});C.forEach((c,i)=>{$('k'+i).checked=!!M.o.k[i];$('k'+i).oninput=e=>{M.o.k[i]=e.target.checked;M.save();sure=0;show()}});let sure=0;
+const when=()=>new Date(M.o.t).toLocaleString('en-US',{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
+const show=()=>{const n=C.filter((c,i)=>M.o.k[i]).length,o=!!M.o.t;$('sl').className=o?'op':'';word($('sw'),o?'OPENED':'SEALED',120);C.forEach((c,i)=>$('k'+i).disabled=o);$('br').disabled=o||n<5;$('br').hidden=o;$('br').textContent=sure?'Yes, open it':'Break the seal';$('no').hidden=!sure||o;$('pr').hidden=!o;set('st',o?`Opened ${when()}. Run your command now, write the verdict, and don\u2019t run it again.`:sure?'You can only see it for the first time once. Ready?':n<5?`${5-n} left to tick. The seal stays shut until all five are true.`:'All five are true. It is your call.');out()};
+click('br',()=>{if(!sure)sure=1;else{sure=0;M.o.t=Date.now();M.save()}show()});click('no',()=>{sure=0;show()});click('pr',()=>{M.o.t=0;M.o.k=[];M.save();C.forEach((c,i)=>$('k'+i).checked=false);show()});
+const out=()=>{const a=$('wo').value,b=$('wn').value,x=Math.abs(+a),y=Math.abs(+b);set('vo',`Sealed data, 2023 to today\n${M.o.t?'Opened once, '+when()+'.':'Not opened yet.'}\n\nWorst fall: ${a?pct(x,1):'?'} for Jim today, ${b?pct(y,1):'?'} for the new rule.\n${a&&b?(y<=x?'It held up: the fall was not bigger.':'It failed here: the fall was bigger.'):'The rule holds up only if its fall is not bigger.'}\n\n${$('vd').value.trim()||'(one sentence, still to write)'}`)};on('wo wn vd',out);show();click('cp',e=>copy(e.target,$('vo').textContent,$('vo')));
+on('ff tc',()=>{const f=val('ff'),e=5/(1+f/18),n=e-val('tc');set('ffO',f==100?'everyone':f+'%');set('tcO',val('tc').toFixed(1));$('ew').style.width=Math.max(e/5*100,4)+'%';$('ew').style.opacity=n>0?1:.35;set('en',(n>0?'+':'\u2212')+Math.abs(n).toFixed(1)+' points');set('et',n>0?`a year left after costs. It started at 5.`:'a year after costs. The advantage still exists on paper. Trading it now loses money.')});
+quiz([["The sealed result is bad, but you have just thought of a fix. Can you test the fix on the same data?", ["Yes, it is still recent data", "No, you have seen it now, so it can’t surprise you", "Yes, if Claude agrees"], 1, "The fix was built from the answer. You would need new months that nobody has seen, and those take time to arrive."], ["Others have looked at 2023 to today many times while building Jim. So your test is", ["worthless", "weaker than truly unseen data, and still worth doing", "as good as any"], 1, "It is sealed for you, but the system around you has seen it. Say so in the write-up, and let the reader weigh it."]]);
+asks(["Open the sealed data, 2023 to today, once, with the command I agreed on day 5. Report the numbers before you say anything about them.", "Give me three reasons an advantage like this could last even when everyone knows about it. Does Jim have any of them?", "Write the verdict in plain words, including what we still don’t know."]);
+}
+</script>
+</body>
+</html>

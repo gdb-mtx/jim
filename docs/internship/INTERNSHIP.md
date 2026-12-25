@@ -56,7 +56,8 @@ Three things are new: **shrinking** a noisy covariance matrix (day 6),
 will derive from linear programming duality before learning their name.
 
 **New to markets?** That's expected. [MARKETS.md](MARKETS.md) has one idea a day,
-fifteen minutes each, tied to that day's work.
+fifteen minutes each, tied to that day's work. Each day also has an interactive
+page: open `docs/internship/pages/index.html` in a browser.
 
 ## House rules
 

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 6: moving together</title>
+<meta name="claude:search" content="An interactive lesson on correlation and noisy estimates. The letters of a word drift apart or move as one block as the reader changes how closely they are tied, then best weights jump around until they are shrunk. Also: diversification, covariance, shrinkage, condition number.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+#tg{display:flex;justify-content:space-between;height:clamp(190px,26vw,320px);align-items:center;margin:20px 0 6px;overflow:hidden}#tg span{font:480 clamp(40px,10.4vw,132px)/1 Anybody,"Familjen Grotesk",sans-serif;font-stretch:100%;will-change:transform}#tg span:nth-child(3n+1){color:light-dark(#8f9258,#b9bb8c)}#tg span:nth-child(3n+2){color:light-dark(#7f6d9c,#a598bb)}#tg span:nth-child(3n){color:light-dark(#a5677a,#c28e9c)}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<h1>Moving together</h1><p class="lead">Fifteen stocks only protect you if they don’t all move at once. Slide from strangers to a crowd.</p><div id="tg" role="img" aria-label="Eight letters drifting"><span>T</span><span>O</span><span>G</span><span>E</span><span>T</span><span>H</span><span>E</span><span>R</span></div><div class="two"><div><div class="c"><label class="l" for="rho"><span>How closely they move together (correlation)</span><output id="rhoO"></output></label><input id="rho" type="range" min="0" max="100" value="20" step="1"></div><div class="btns"><button id="pl" type="button">Pause</button></div></div><div><div class="num" id="eff"></div><p id="eft" style="margin-top:8px"></p></div></div>
+</div></section>
+<section class="b dark"><div>
+<h2>The best weights won't sit still</h2><div class="two"><div><p>Six made-up stocks, in two groups that move together. The dots show the least-risk weights, worked out 24 times, each from a fresh sample of days. The truth never changes. The answer does.</p><div class="c"><label class="l" for="nd"><span>Days of history</span><output id="ndO"></output></label><input id="nd" type="range" min="15" max="500" value="60" step="1"></div><div class="c"><label class="l" for="shr"><span>Pull toward something simpler</span><output id="shrO"></output></label><input id="shr" type="range" min="0" max="90" value="0" step="5"><p class="s">This is shrinkage: blend the measured matrix with one where nothing moves together.</p></div><div class="btns"><button id="rs" type="button">Draw new samples</button></div></div><div><svg id="jw" role="img" aria-label="Spread of best weights"></svg><div class="trio" style="margin-top:18px;grid-template-columns:repeat(2,minmax(0,1fr))"><div><div class="num" id="jp"></div><p class="s">typical jump in a weight, in points of the portfolio</p></div><div><div class="num" id="cn"></div><p class="s">typical condition number</p></div></div></div></div>
+</div></section>
+<section class="b tint"><div>
+<h2>Can you say why?</h2><div class="qs" id="qs"></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">All made up: the ties between these six stocks were chosen for the page.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+const L=[...$('tg').children],X=L.map(()=>0);let C=0,run=!matchMedia('(prefers-reduced-motion:reduce)').matches,r=dice(9);
+const step=()=>{const p=val('rho')/100,q=.965,k=Math.sqrt(1-q*q);C=q*C+k*bell(r);const H=$('tg').clientHeight*.17;L.forEach((e,i)=>{X[i]=q*X[i]+k*bell(r);e.style.transform=`translateY(${((Math.sqrt(p)*C+Math.sqrt(1-p)*X[i])*H).toFixed(1)}px)`})};
+for(let i=0;i<60;i++)step();const lab=()=>set('pl',run?'Pause':'Let them move');lab();let f=0;const loop=()=>{if(run&&!document.hidden&&f++%2==0)step();requestAnimationFrame(loop)};loop();
+click('pl',()=>{run=!run;lab()});on('rho',()=>{const p=val('rho')/100,n=15/(1+14*p);set('rhoO',p.toFixed(2));set('eff',n<1.05?'1 stock':n.toFixed(1)+' stocks');set('eft',`is what 15 equally jumpy stocks are worth when every pair moves together this much. You hold 15 names, and the protection of ${n.toFixed(1)}.`);if(!run)step()});
+const N=6,S=range(N,i=>[1,1.2,1.5,1.1,1.6,2.2][i]),B=range(N,i=>range(N,j=>S[i]*S[j]*(i==j?1:(i<3)==(j<3)?.75:.15)));
+const chol=A=>{const G=range(N,()=>Array(N).fill(0));for(let i=0;i<N;i++)for(let j=0;j<=i;j++){let s=A[i][j];for(let k=0;k<j;k++)s-=G[i][k]*G[j][k];G[i][j]=i==j?Math.sqrt(s):s/G[j][j]}return G},GG=chol(B);
+const solve=A=>{const M=A.map(a=>[...a,1]);for(let i=0;i<N;i++){let p=i;for(let k=i+1;k<N;k++)if(Math.abs(M[k][i])>Math.abs(M[p][i]))p=k;[M[i],M[p]]=[M[p],M[i]];for(let k=0;k<N;k++)if(k!=i){const q=M[k][i]/M[i][i];for(let j=i;j<=N;j++)M[k][j]-=q*M[i][j]}}const x=M.map((m,i)=>m[N]/m[i]),t=sum(x);return x.map(v=>v/t)};
+const cond=A=>{A=A.map(a=>[...a]);for(let s=0;s<30;s++)for(let p=0;p<N;p++)for(let q=p+1;q<N;q++){if(Math.abs(A[p][q])<1e-12)continue;const t=.5*Math.atan2(2*A[p][q],A[q][q]-A[p][p]),c=Math.cos(t),d=Math.sin(t);for(let k=0;k<N;k++){const a=A[k][p],b=A[k][q];A[k][p]=c*a-d*b;A[k][q]=d*a+c*b}for(let k=0;k<N;k++){const a=A[p][k],b=A[q][k];A[p][k]=c*a-d*b;A[q][k]=d*a+c*b}}const e=A.map((a,i)=>a[i]);return Math.max(...e)/Math.min(...e)};
+let seed=21,D=[];const draw=()=>{const g=dice(seed);D=range(24,()=>range(500,()=>{const z=range(N,()=>bell(g));return GG.map(a=>sum(a.map((v,j)=>v*z[j])))}))};draw();
+let R=[];const truth=solve(B);const jw=plot('jw',300,(w,h)=>{const x=v=>w*.5+(v-.35)*w*.62,y=i=>24+i*(h-52)/(N-1);return `<line x1="${x(0)}" x2="${x(0)}" y1="6" y2="${h-20}" stroke="var(--hair)"/><text x="${x(0)}" y="${h-2}" text-anchor="middle">nothing</text><text x="${x(.5)}" y="${h-2}" text-anchor="middle">half</text>`+range(N,i=>`<line x1="0" x2="${w}" y1="${y(i)}" y2="${y(i)}" stroke="var(--hair)"/>`+R.map(v=>`<circle cx="${Math.max(4,Math.min(w-4,x(v[i])))}" cy="${y(i)}" r="7" fill="${i<3?'var(--calm)':'var(--wild)'}" opacity=".4"/>`).join('')).join('')});
+const re=()=>{const n=val('nd'),k=val('shr')/100;set('ndO',n);set('shrO',pct(k*100));const cs=[];R=D.map(d=>{const a=d.slice(0,n),A=range(N,i=>range(N,j=>sum(a.map(z=>z[i]*z[j]))/n)),T=A.map((q,i)=>q.map((v,j)=>i==j?v:v*(1-k)));cs.push(cond(T));return solve(T)});set('jp',(mean(range(N,i=>sd(R.map(v=>v[i]))))*100).toFixed(1));set('cn',mid(cs).toFixed(0));jw()};on('nd shr',re);click('rs',()=>{seed++;draw();re()});
+quiz([["Fifteen equally jumpy stocks have nothing to do with each other. How jumpy is the mix, next to one of them?", ["Just as jumpy", "About a quarter as jumpy", "One fifteenth as jumpy"], 1, "Independent wobbles partly cancel, and the total shrinks with the square root of 15, which is almost 4."], ["In a panic, correlations tend to rise. What happens to the protection from holding many stocks?", ["It grows", "It fades just when you need it", "Nothing"], 1, "That is the cruel part. The number measured in calm times is the wrong one for bad times."], ["Shrinkage gives up a little truth to get steadier answers. When is that a good trade?", ["When you have few days of data", "Never", "When you have endless data"], 0, "With few days, most of the detail in the matrix is noise. With endless data there would be nothing to fix."]]);
+asks(["Compare the average correlation between large US stocks in 2017 and in March 2020. Show me the two distributions, not just the averages.", "Resample the days 200 times and chart how much the least-risk weights move, with and without Ledoit–Wolf shrinkage.", "What does shrinkage do to the condition number? Ask me what I expect before you compute it."]);
+}
+</script>
+</body>
+</html>

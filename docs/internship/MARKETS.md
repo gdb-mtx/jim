@@ -4,7 +4,8 @@ You don't need to know any finance to start. Each day has one idea, tied to that
 day's work in [the plan](INTERNSHIP.md), and one thing to try with Claude. This
 is about how markets work, not about what to buy.
 
-**Day 1 has its own interactive page:** open `pages/day-01.html` in a browser.
+**Every day has its own interactive page.** Open `pages/index.html` in a browser
+and pick the day. Play with it before you start, or come back to it afterwards.
 
 **No question is too basic.** Ask "what does that mean, with an example from
 Jim?" as often as you like. Keep a file called `glossary.md`: each new word, in

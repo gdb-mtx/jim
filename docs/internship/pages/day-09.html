@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 9: half in, all in</title>
+<meta name="claude:search" content="An interactive lesson on cash and borrowing, plus a hunt for one changed digit. Words for stocks, cash and borrowed money stretch as the reader invests less or more, then two blocks of numbers hide a single difference. Also: leverage, margin, regression testing, golden master.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+#words{height:clamp(120px,17vw,200px)}.dg{display:grid;grid-template-columns:1fr 1fr;gap:clamp(20px,5vw,72px);margin-top:24px}.dg p{color:var(--soft);margin-bottom:8px}.gr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 12px;font-variant-numeric:tabular-nums}.gr button{border:0;padding:0;min-height:44px;font-size:clamp(14px,1.55vw,19px);letter-spacing:.02em}.gr .hit{background:var(--wild);color:var(--dark)}@media(max-width:700px){.dg{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<div class="two"><div><h1>Half in, all in</h1><p class="lead">Jim is rarely fully invested. Cash softens everything. Borrowing sharpens it. Move both.</p><div class="c"><label class="l" for="inv"><span>How much is invested</span><output id="invO"></output></label><input id="inv" type="range" min="0" max="150" value="51" step="1"></div><div class="c"><label class="l" for="mv"><span>The market’s year</span><output id="mvO"></output></label><input id="mv" type="range" min="-50" max="50" value="-20" step="1"></div></div><div style="align-self:end"><div class="num" id="end"></div><p id="et" style="margin-top:10px"></p></div></div><div class="words" id="words" style="margin-top:30px"><div style="background:var(--calm)"><svg data-w="STOCKS" data-s="120" aria-hidden="true"></svg></div><div style="background:var(--mid)"><svg data-w="CASH" data-s="120" aria-hidden="true"></svg></div><div style="background:var(--wild)"><svg data-w="BORROWED" data-s="110" aria-hidden="true"></svg></div></div><p class="s" id="wt" style="margin-top:12px"></p>
+</div></section>
+<section class="b "><div>
+<h2>Not a single digit</h2><p>Today you add a new sizing rule, and the old one must not change at all. Here are the old rule's weights before and after. One digit differs. Tap it in the right-hand block.</p><div class="dg"><div><p>Before</p><div class="gr" id="ga"></div></div><div><p>After</p><div class="gr" id="gb"></div></div></div><p id="dt" aria-live="polite" style="margin-top:20px;font-weight:600"></p><div class="btns"><button id="cm" type="button">Let the computer look</button><button id="dn" type="button">New numbers</button></div>
+</div></section>
+<section class="b dark"><div>
+<h2>4,271 days, 195 decisions</h2><div class="two"><p>Jim's code works out weights for every day in its history, then keeps only the days it trades. Each stroke is a day. The bright ones are the 195 that count.</p><p>Solving a problem on every stroke is wasted work. Where should your solver sit?</p></div><svg id="ds" role="img" aria-label="All days with trading days marked" style="margin-top:20px"></svg>
+</div></section>
+<section class="b tint"><div>
+<h2>Can you say why?</h2><div class="qs" id="qs"></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">5.5% a year is the borrowing cost Jim’s tests use. The weights in the digit hunt are made up.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+on('inv mv',()=>{const i=val('inv')/100,m=val('mv')/100,b=Math.max(i-1,0),c=Math.max(1-i,0),v=1+i*m-b*.055,T=i+c;set('invO',pct(i*100));set('mvO',pct(m*100,0,1));set('end',usd(Math.max(v,0)*100,2));set('et',`is what $100 of your own becomes. In the market alone it would be ${usd(100+m*100)}. ${b?`Borrowing cost ${usd(b*5.5,2)} in interest at 5.5%, whichever way the market went.`:c>.01?`The ${usd(c*100)} in cash didn\u2019t move.`:'You are exactly the market.'}`);
+ const p=[i-b,c,b],s=sum(p);[...$('words').children].forEach((e,k)=>{const f=p[k]/s;e.style.width=f*100+'%';e.style.display=p[k]<.004?'none':'';e.style.padding=f<.06?'14px 2px':''});set('wt',b?`Your own ${usd(100)} and ${usd(b*100)} of the broker\u2019s, all of it in stocks. A fall of ${pct((1-b*.055)/i*100)} in a year would wipe you out.`:`${usd(i*100)} in stocks and ${usd(c*100)} in cash, out of ${usd(100)}.`)});
+let sd9=3,X,at,t0,done;const dig=()=>{const r=dice(sd9);X=range(32,()=>(.012+r()*.04).toFixed(6));at=Math.floor(r()*32);const c=X[at],k=4+Math.floor(r()*4),o=+c[k],n=(o+1+Math.floor(r()*8))%10,Z=[...X];Z[at]=c.slice(0,k)+n+c.slice(k+1);done=0;t0=Date.now();$('ga').innerHTML=X.map((v,i)=>`<button type="button" tabindex="-1" id="a${i}">${v}</button>`).join('');$('gb').innerHTML=Z.map((v,i)=>`<button type="button" id="b${i}">${v}</button>`).join('');set('dt','');Z.forEach((v,i)=>click('b'+i,()=>{if(done)return;i==at?end(`Found it in ${Math.round((Date.now()-t0)/1000)} seconds. Would you do that for every one of 195 rebalances?`):set('dt','Those two match. Keep looking.')}))};
+const end=t=>{done=1;$('a'+at).className=$('b'+at).className='hit';set('dt',t)};click('cm',()=>end('Found instantly. That is why the check belongs in a test, and not in your eyes.'));click('dn',()=>{sd9++;dig()});dig();
+plot('ds',w=>w<600?120:150,(w,h)=>{let a='',b='';for(let i=0;i<4271;i++){const x=(i/4271*w).toFixed(2),on=i>=176&&(i-176)%21==0&&(i-176)/21<195;if(on)b+=`M${x} 0V${h}`;else if(i%4==0)a+=`M${x} ${h*.3}V${h*.7}`}return `<path d="${a}" stroke="var(--soft)" stroke-width=".5" opacity=".5"/><path d="${b}" stroke="var(--wine)" stroke-width="1.6"/>`})();
+quiz([["You are 50% invested and the market falls 10%. Your stocks fall just as much. What happens to your account?", ["It falls 10%", "It falls 5%", "It doesn’t change"], 1, "Half of it was in cash. This is all the filter does: it changes how much of the fall reaches you."], ["You are 150% invested, borrowing at 5.5% a year. The market ends the year exactly flat. How did you do?", ["Flat", "You lost about 2.75%", "You gained a little"], 1, "The borrowed half costs 5.5% of 50% whether or not it earned anything."], ["Why must the old rule’s numbers not change by a single digit?", ["So everything measured before still means the same thing", "Because it looks tidier", "Because it runs faster"], 0, "If the old numbers move, you can no longer tell your improvement from your accident."]]);
+asks(["Add my solver as a new weighting scheme. Before you start, save the old scheme’s output, and prove afterwards that it is identical.", "On the rebalances through 2022, how often was Jim less than half invested, and how often borrowing? What was the market doing?", "Review this pull request as if you had never seen it. What would you ask the author?"]);
+}
+</script>
+</body>
+</html>

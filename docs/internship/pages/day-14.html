@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 14: paper and real</title>
+<meta name="claude:search" content="An interactive closing lesson. Two words show how a paper gain shrinks once tax and trading costs are counted, a poster of stacked words plans a fifteen-minute talk, and three boxes collect advice for the next person. Also: after-tax return, short-term capital gains, presentation planner.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+.pr{display:grid;gap:16px}.pr svg{height:clamp(70px,10vw,124px);transition:width .3s}.pr p{margin:6px 0 0}#tk{display:grid;gap:3px;height:clamp(420px,52vw,560px)}#tk>div{position:relative;color:var(--dark);padding:0;min-height:0;overflow:hidden}#tk svg{position:absolute;left:16px;top:18%;width:calc(100% - 32px);height:64%}.pt{display:grid;grid-template-columns:minmax(0,1fr) 44px 3.6em 44px;gap:8px;align-items:center;border-top:1px solid var(--hair);padding:8px 0}.pt button{padding:0;font-size:20px}.pt span{text-align:center;font-variant-numeric:tabular-nums;font-weight:600}.tx label{display:block;font-weight:600;margin:20px 0 8px}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<div class="two"><div><h1>Paper and real</h1><p class="lead">Jim’s money is pretend. Real money pays taxes, loses a little on every trade, and keeps you up at night. Two of those fit on a slider.</p><div class="c"><label class="l" for="gn"><span>What the strategy made on paper this year</span><output id="gnO"></output></label><input id="gn" type="range" min="-20" max="60" value="20" step="1"></div><div class="c"><label class="l" for="tx"><span>Your tax rate on wages</span><output id="txO"></output></label><input id="tx" type="range" min="10" max="37" value="24" step="1"></div><div class="c"><label class="l" for="lt"><span>Tax rate on gains held over a year</span><output id="ltO"></output></label><input id="lt" type="range" min="0" max="20" value="15" step="5"></div><div class="c"><label class="l" for="co"><span>Lost to trading, in points</span><output id="coO"></output></label><input id="co" type="range" min="0" max="3" value="0.5" step="0.1"></div></div><div><div class="pr"><div style="color:light-dark(#8f9258,#b9bb8c)"><svg data-w="PAPER" data-s="130" id="wp" aria-hidden="true"></svg><p class="s" id="p1"></p></div><div style="color:light-dark(#a5677a,#c28e9c)"><svg data-w="REAL" data-s="130" id="wr" aria-hidden="true"></svg><p class="s" id="p2"></p></div></div><div class="num" id="be" style="margin-top:30px"></div><p id="bt" style="margin-top:10px"></p></div></div>
+</div></section>
+<section class="b "><div>
+<h2>Fifteen minutes to tell it</h2><div class="two"><div><p>Give each part its time. The poster is your talk.</p><div id="pts"></div><p id="tt" style="margin-top:16px;font-weight:600"></p><div class="btns"><button id="cp" type="button">Copy</button><span class="s" style="align-self:center">copies the outline</span></div></div><div id="tk" aria-hidden="true"></div></div>
+</div></section>
+<section class="b dark"><div>
+<h2>For the next person</h2><p>Three things you would tell someone on their first day with Claude Code. Write them while you still remember not knowing them.</p><div class="two tx"><div><label for="a1">Do this</label><textarea id="a1"></textarea><label for="a2">Don't do this</label><textarea id="a2"></textarea></div><div><label for="a3">What surprised me</label><textarea id="a3"></textarea><div class="btns"><button id="cq" type="button">Copy</button><span class="s" style="align-self:center">copies all three</span></div></div></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">US rules, simplified: gains on anything held a year or less are taxed like wages. State tax and losses carried forward are left out.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+on('gn tx lt co',()=>{const g=val('gn'),n=g-val('co'),t=val('tx')/100,l=val('lt')/100,r=n>0?n*(1-t):n,m=Math.max(Math.abs(g),Math.abs(r),1);set('gnO',pct(g,0,1));set('txO',pct(t*100));set('ltO',pct(l*100));set('coO',val('co').toFixed(1));$('wp').style.width=Math.max(Math.abs(g)/m*100,3)+'%';$('wr').style.width=Math.max(Math.abs(r)/m*100,3)+'%';set('p1',pct(g,1,1)+' on the screen');set('p2',pct(r,1,1)+' after trading costs'+(n>0?' and tax':''));
+ const b=r>0?r/(1-l):r;set('be',pct(b,1,1));set('bt',r>0?`is all that simply holding SPY for over a year would need to earn to leave you with the same money. The slow gain is taxed at ${pct(l*100)}, the quick one at ${pct(t*100)}.`:'A losing year pays no tax on gains. It can even lower other taxes, which this page leaves out.')});
+const T=[['The question','ASK','var(--calm)'],['What I built','BUILD','var(--mid)'],['How I tested it','TEST','var(--wild)'],['What I found','FOUND','var(--calm)'],['What I\u2019d tell you','LEARNED','var(--mid)']],M=store(PAGE+'-talk',{m:[2,3,4,4,2]});
+$('pts').innerHTML=T.map((t,i)=>`<div class="pt"><span style="text-align:left;font-weight:500">${t[0]}</span><button type="button" id="l${i}" aria-label="Less time for ${t[0]}">\u2212</button><span id="m${i}"></span><button type="button" id="h${i}" aria-label="More time for ${t[0]}">+</button></div>`).join('');$('tk').innerHTML=T.map(t=>`<div style="background:${t[2]}"><svg data-w="${t[1]}" data-s="130"></svg></div>`).join('');letters();
+const talk=()=>{const m=M.o.m,s=sum(m);m.forEach((v,i)=>{set('m'+i,v+' min');$('l'+i).disabled=v<1});$('tk').style.gridTemplateRows=m.map(v=>`minmax(0,${v||.001}fr)`).join(' ');set('tt',s==15?'15 minutes. That is your talk.':s<15?`${15-s} minute${s==14?'':'s'} still to give away.`:`${s-15} minute${s==16?'':'s'} too long. What can go?`)};T.forEach((t,i)=>{click('l'+i,()=>{M.o.m[i]--;M.save();talk()});click('h'+i,()=>{M.o.m[i]++;M.save();talk()})});talk();
+click('cp',e=>copy(e.target,T.map((t,i)=>`${t[0]}: ${M.o.m[i]} min`).join('\n'),$('pts')));click('cq',e=>copy(e.target,`Do this: ${$('a1').value}\n\nDon\u2019t do this: ${$('a2').value}\n\nWhat surprised me: ${$('a3').value}`,$('a3')));
+asks(["Help me cut this write-up to two pages. Don’t remove a caveat to do it.", "What would have to be true before real money goes into this? Compare my list with the one in CLAUDE.md.", "Pretend you know nothing about the project. Read my write-up and tell me where you got lost."]);
+}
+</script>
+</body>
+</html>

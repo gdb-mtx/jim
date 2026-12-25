@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Day 7: downhill, inside the lines</title>
+<meta name="claude:search" content="An interactive optimizer. A triangle of halftone dots shows the risk of every split between three stocks, and the reader takes steps downhill inside a limit until a gap closes to zero. A second part shows how little ten years of prices say about an average. Also: projected gradient, convex optimization, efficient portfolio, Markowitz.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+#tri{touch-action:manipulation;cursor:crosshair}.gp{height:clamp(70px,9vw,112px);margin:8px 0 6px}.gp svg{height:100%;transition:width .35s;color:var(--wine)}.mr{display:grid;grid-template-columns:auto 1fr auto;gap:6px 18px;font-variant-numeric:tabular-nums;border-top:1px solid var(--hair);padding-top:14px;margin-top:18px}.mr b{font-weight:600}.mr span:nth-child(3n){text-align:right}.mr .s{grid-column:auto}
+</style>
+</head>
+<body>
+<section class="b tint first"><div>
+<div class="two"><div><h1>Downhill, inside the lines</h1><p class="lead">Every point in the triangle is a way to split your money between three stocks. Small dots mean low risk. Walk to the calmest place you are allowed to stand.</p><div class="c"><label class="l" for="cap"><span>The most you may put in one stock</span><output id="capO"></output></label><input id="cap" type="range" min="40" max="100" value="60" step="5"></div><div class="btns"><button id="go" class="go" type="button">Take a step</button><button id="run" type="button">Keep going</button><button id="new" type="button">Start somewhere else</button></div><div class="gp"><svg data-w="GAP" data-s="140" id="gw" aria-hidden="true"></svg></div><p id="gt"></p></div>
+<div><svg id="tri" role="img" aria-label="Triangle of all splits between three stocks"></svg><div class="mr" id="mr"></div><p class="s" style="margin-top:12px">Tap anywhere in the triangle to start there. The faint area is over the limit.</p></div></div>
+</div></section>
+<section class="b dark"><div>
+<h2>How well do you know an average?</h2><div class="two"><div><p>Your problem leaves out expected returns. Here is one reason. Suppose a stock truly earns 10% a year. How closely would its past tell you that?</p><div class="c"><label class="l" for="yrs"><span>Years of prices you have</span><output id="yrsO"></output></label><input id="yrs" type="range" min="1" max="100" value="10" step="1"></div><div class="c"><label class="l" for="jm"><span>How jumpy it is in a year</span><output id="jmO"></output></label><input id="jm" type="range" min="10" max="80" value="40" step="5"></div></div><div><svg id="ci" role="img" aria-label="Margin of error around an average"></svg><p id="ct" style="margin-top:16px"></p></div></div>
+</div></section>
+<section class="b tint"><div>
+<h2>Can you say why?</h2><div class="qs" id="qs"></div>
+</div></section>
+<section class="b "><div>
+<h2>Now ask Claude</h2><p>Paste one into Claude Code in the project folder. Then check what it tells you.</p><div class="as" id="asks"></div>
+</div></section>
+<section class="b foot"><div class="two"><p class="s">Three made-up stocks. The range is about two standard errors either side.</p><p class="s">This is about how markets work, not what to buy.</p></div></section>
+<script src="base.js"></script>
+<script>
+{
+const V=[1,1.5,2.1],K=[[1,.55,.1],[.55,1,.2],[.1,.2,1]],A=range(3,i=>range(3,j=>V[i]*V[j]*K[i][j])),mul=w=>A.map(a=>sum(a.map((v,j)=>v*w[j]))),risk=w=>Math.sqrt(sum(mul(w).map((v,i)=>v*w[i]))),NM=['A','B','C'];
+let be=1;{let v=[1,1,1];for(let i=0;i<200;i++){const q=mul(v);be=Math.hypot(...q);v=q.map(x=>x/be)}}
+const proj=(y,u)=>{let lo=Math.min(...y)-u-1,hi=Math.max(...y);for(let i=0;i<60;i++){const m=(lo+hi)/2;sum(y.map(v=>Math.min(Math.max(v-m,0),u)))>1?lo=m:hi=m}return y.map(v=>Math.min(Math.max(v-hi,0),u))};
+const gap=(w,u)=>{const g=mul(w);let left=1,m=0;[0,1,2].sort((a,b)=>g[a]-g[b]).forEach(i=>{const t=Math.min(u,left);m+=t*g[i];left-=t});return sum(g.map((v,i)=>v*w[i]))-m};
+const U=()=>val('cap')/100;let P=[[.05,.35,.6]],g0;const cur=()=>P[P.length-1];
+const xy=(w,W,H)=>[W*(.06+.88*(w[1]*0+w[2]*1+w[0]*.5)),H*(.93-.84*w[0])];
+const tri=plot('tri',w=>w*.84,(W,H)=>{const u=U(),n=26;let s='';const rs=[];for(let i=0;i<=n;i++)for(let j=0;j<=n-i;j++)rs.push([i/n,j/n,(n-i-j)/n]);const lo=Math.min(...rs.map(risk)),hi=Math.max(...rs.map(risk));
+ rs.forEach(w=>{const [x,y]=xy(w,W,H),f=(risk(w)-lo)/(hi-lo),ok=Math.max(...w)<=u+1e-9;s+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${((.09+.36*Math.sqrt(f))*W*.88/n).toFixed(1)}" fill="${f<.12?'var(--calm)':f<.45?'var(--mid)':'var(--wild)'}" opacity="${ok?1:.22}"/>`});
+ const q=P.map(w=>xy(w,W,H));s+=`<path d="${q.map((p,i)=>(i?'L':'M')+p.map(v=>v.toFixed(1)).join(' ')).join('')}" fill="none" stroke="var(--ink)" stroke-width="2"/>`+q.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${i==q.length-1?8:3}" fill="var(--ink)"/>`).join('');
+ return s+`<text x="${W*.5}" y="${H*.045}" text-anchor="middle" style="fill:var(--ink)">all in A</text><text x="${W*.03}" y="${H*.995}" style="fill:var(--ink)">all in B</text><text x="${W*.97}" y="${H*.995}" text-anchor="end" style="fill:var(--ink)">all in C</text>`});
+const show=()=>{const w=cur(),u=U(),g=Math.max(gap(w,u),0),m=mul(w),n=P.length-1,f=2*g/risk(w)**2;set('capO',pct(u*100));$('gw').style.width=Math.max(Math.min((Math.log10(f+1e-7)+7)/7.3*100,100),1.5)+'%';
+ set('gt',f<1e-5?`Closed after ${n} steps. ${w.map((v,i)=>pct(v*100)+' '+NM[i]).join(', ')}. Nothing in the allowed area is calmer, and you can prove it.`:`${n?`Step ${n}. `:''}`+(f>=1?'Far from the best. The gap is still bigger than the risk itself.':`${(f*100).toFixed(f<.01?3:1)}% left to gain, at most. (Measured in risk squared, which is what the problem minimizes.)`));
+ $('mr').innerHTML='<span class="s">Stock</span><span class="s">Your money</span><span class="s">Risk added by the next dollar</span>'+w.map((v,i)=>`<b>${NM[i]}</b><span>${pct(v*100,1)}${v>u-1e-6?', at the limit':v<1e-6?', none':''}</span><span>${m[i].toFixed(3)}</span>`).join('');tri()};
+const step=()=>{const w=cur(),m=mul(w);P.push(proj(w.map((v,i)=>v-m[i]/be),U()));show()};let tm;const stop=()=>{clearInterval(tm);tm=0};
+click('go',()=>{stop();step()});click('run',()=>{stop();tm=setInterval(()=>{if(2*gap(cur(),U())/risk(cur())**2<1e-5||P.length>300)return stop();step()},110)});
+const st=[[.05,.35,.6],[.6,.4,0],[0,.6,.4],[.3,.1,.6],[.1,.6,.3]];let si=0;click('new',()=>{stop();P=[proj(st[++si%5],U())];show()});on('cap',()=>{stop();P=[proj(cur(),U())];show()});
+$('tri').onclick=e=>{stop();const b=$('tri').getBoundingClientRect(),x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height,a=(.93-y)/.84,c=(x-.06)/.88-a/2;P=[proj([a,1-a-c,c],U())];show()};
+let lo,hi;const ci=plot('ci',150,(w,h)=>{const x=v=>w*(.5+(v-10)/180),y=70,c=v=>Math.max(2,Math.min(w-2,x(v)));return `<line x1="0" x2="${w}" y1="${y}" y2="${y}" stroke="var(--hair)"/><rect x="${c(lo)}" y="${y-22}" width="${c(hi)-c(lo)}" height="44" fill="var(--calm)" opacity=".85"/><line x1="${x(0)}" x2="${x(0)}" y1="${y-42}" y2="${y+42}" stroke="var(--ink)" stroke-dasharray="3 4"/><text x="${x(0)}" y="${y+62}" text-anchor="middle">0%</text><circle cx="${x(10)}" cy="${y}" r="7" fill="var(--dark)"/><text x="${x(10)+4}" y="${y-32}" style="fill:var(--ink)">the truth, 10%</text>`});
+on('yrs jm',()=>{const y=val('yrs'),j=val('jm'),m=2*j/Math.sqrt(y);lo=10-m;hi=10+m;set('yrsO',y);set('jmO',pct(j));set('ct',`The average you measure would usually land between ${pct(lo)} and ${pct(hi)}. ${lo<0?'You could not even be sure it makes money.':'Now you would know it makes money. That took '+y+' years.'}`);ci()});
+quiz([["The gap is zero. What do you still have to trust to know this is the best answer?", ["Claude", "The library that solved it", "Only that the problem is convex and the gap was worked out correctly"], 2, "And you can check both by hand. The answer proves itself, whoever found it."], ["You raise the limit on a single stock. What can happen to the lowest risk you can reach?", ["It falls or stays the same", "It rises", "Either"], 0, "Everything you could do before is still allowed. More room can never make the best worse."], ["The project leaves expected returns out. Why?", ["They are always zero", "They are far harder to pin down than the risk", "They don’t matter"], 1, "Ten years of prices barely tell you the sign of an average. The same prices tell you a lot about how jumpy a stock is."]]);
+asks(["Here is my derivation of the projection. Check each line and stop at the first mistake. Don’t fix it for me.", "Write the gap check as a test first. Then write the solver. Then break the solver on purpose and show me the test catches it.", "Estimate one stock’s average yearly return from its ten years up to the end of 2022, with a margin of error."]);
+}
+</script>
+</body>
+</html>
