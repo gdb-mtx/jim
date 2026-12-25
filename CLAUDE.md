@@ -3,6 +3,9 @@
 A rules-based stock trading system on Alpaca paper accounts, built by George
 with Claude Code. This file holds only what the code can't tell you.
 
+**Helping someone through `docs/internship/`?** Read "For Claude" at the end of
+`INTERNSHIP.md` first. Where it differs from this file, it wins.
+
 ## Where it stands (2026-12-24)
 
 - **One live strategy: account 1 (A1).** The 15 S&P 500 stocks with the

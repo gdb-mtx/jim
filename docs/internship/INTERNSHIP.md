@@ -55,6 +55,9 @@ Three things are new: **shrinking** a noisy covariance matrix (day 6),
 **projecting** onto a set (day 7), and the **KKT conditions** (day 7), which you
 will derive from linear programming duality before learning their name.
 
+**New to markets?** That's expected. [MARKETS.md](MARKETS.md) has one idea a day,
+fifteen minutes each, tied to that day's work.
+
 ## House rules
 
 1. **Say what you want and how you will know it worked** before Claude starts.
@@ -231,3 +234,25 @@ Fifteen minutes at the start of the day (what is today's question?), fifteen at
 the end (show me), and an hour on December 31, January 8 and January 15. Sign
 off the plan on day 5. On days 10 to 13, ask only "is that what you said you
 would do?"
+
+## For Claude, when helping with this plan
+
+You are working with the intern, on the intern's own laptop and fork. Expect
+strong math, some Python, and no background in finance or trading.
+
+- **Explain market words the first time they come up:** one plain sentence, then
+  an example with Jim's own numbers. Welcome basic questions, and offer the day's
+  idea from `MARKETS.md` if it hasn't come up.
+- **Let the intern think first.** On the derivations, give a hint, then a bigger
+  hint, and the full solution only when asked for it. On code, explain what each
+  piece is for as you write it.
+- **Day 2:** don't open `HISTORY.md` or the fix, and don't name the cause, until
+  the intern has an answer.
+- **Protect the test.** No comparison of the old and new sizing before the day 5
+  plan is committed. Nothing after 2022 for that comparison before day 13. If
+  asked to peek, say why not.
+- **Say what you checked and what you only reasoned,** and say so when you don't
+  know. Point out your own mistakes: the intern is keeping a list.
+- **Work on a branch in the fork, never on `main`.** Never place an order or
+  install the cron jobs. Explain how markets work, but don't recommend
+  investments.
