@@ -46,7 +46,7 @@ Requires Python 3.12 via [uv](https://docs.astral.sh/uv/), Node via nvm, and Alp
 ./scripts/start.sh   # backend on :8001, dashboard on :5174
 ```
 
-Read [CLAUDE.md](CLAUDE.md) for the full operational manual - architecture, schedules, risk controls, run commands. It's written for the AI partner that co-builds this, which makes it a fairly complete map for a human too.
+Read [CLAUDE.md](CLAUDE.md) first: two pages on where the project stands, its rules and the reasons for them, and where everything else is documented. It's written for the AI partner that co-builds this, and works for a human too. [AUTOMATION.md](AUTOMATION.md) is the operational manual.
 
 ## License
 

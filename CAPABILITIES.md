@@ -216,11 +216,11 @@ This system was built solo with AI tooling over ~2 months of part-time work. The
 The repo is public: **https://github.com/gdb-mtx/jim** (public name Jim; FIRE internally — see README for the naming note). PolyForm Noncommercial 1.0.0.
 
 1. **Run it locally:** clone, add Alpaca paper keys to `.env`, then `./scripts/start.sh` → backend on :8001, dashboard on http://localhost:5174.
-2. **Read [CLAUDE.md](CLAUDE.md)** next — the operational manual. Loaded every Claude session, so it's the canonical "current state" reference.
+2. **Read [CLAUDE.md](CLAUDE.md)** next: two pages on where things stand, the rules and why they exist, and which document covers what.
 3. **Then [BOOK_SHAPE.md](BOOK_SHAPE.md)** for forward direction — what the book is, what's missing, what's prioritized.
 4. **Skim [HISTORY.md](HISTORY.md)** before trusting any headline number above — every CAGR/Calmar figure has caveats; this doc tracks them.
 
-When something looks wrong, `git log --follow <file>` first — file behavior often predates current code (lesson learned the hard way; see CLAUDE.md "Working with Claude" section).
+When something looks wrong, `git log --follow <file>` first — file behavior often predates current code (lesson learned the hard way).
 
 ---
 
@@ -233,7 +233,7 @@ When something looks wrong, `git log --follow <file>` first — file behavior of
 - **Commits go to `main` directly.** No feature-branch PRs by default.
 - **Async FastAPI handlers MUST use `asyncio.to_thread()`** for blocking calls (Alpaca API, data downloads, parquet I/O, pandas). Direct blocking calls freeze the event loop.
 - **Override flags exist but are loud:** `FIRE_VALIDATION_OVERRIDE=1` logs WARNING and cannot bypass retired status. The friction is intentional.
-- **Stop-and-confirm before any change >50 lines or new file/architecture decision.** This rule has fired multiple times to good effect — see CLAUDE.md "Working with Claude" for the catalog of past slip-ups it codifies.
+- **Ask before** placing orders, pushing to the public repo, sending anything to anyone, or deleting what can't be restored. Bugs get fixed and committed, then explained.
 
 ---
 
@@ -242,7 +242,7 @@ When something looks wrong, `git log --follow <file>` first — file behavior of
 Everything above is a summary. Primary sources, grouped by what you'd open them for:
 
 **Operational state + forward direction (read often):**
-- **[CLAUDE.md](CLAUDE.md)** — current operational state, architecture map, scorecard, running next-steps. Loaded every Claude session.
+- **[CLAUDE.md](CLAUDE.md)** — where things stand, the rules and why, next steps, and a map of the other documents. Loaded every Claude session.
 - **[BOOK_SHAPE.md](BOOK_SHAPE.md)** — what the book is, what's missing, prioritized vectors. The forward-direction doc.
 - **[AUTOMATION.md](AUTOMATION.md)** — runbook for the cron jobs (filter monitors + alert signals + tail pilot), travel-watcher flow, install/uninstall.
 - **[HISTORY.md](HISTORY.md)** — resolved fixes and decision deltas. Look here when a code path mentions "post-CN fix."

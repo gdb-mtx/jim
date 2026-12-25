@@ -1,4 +1,4 @@
-"""FastAPI backend serving the React dashboard. Daily A4 rebalance is launchd-fired (see CLAUDE.md)."""
+"""FastAPI backend serving the React dashboard. Trading jobs run from cron, not from here (see AUTOMATION.md)."""
 
 import asyncio
 import logging

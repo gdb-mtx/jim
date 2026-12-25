@@ -239,8 +239,8 @@ async def get_scheduler():
                     last_status = "failed"
                 elif orders_failed > 0:
                     # Partial = orders submitted with ≥1 broker rejection
-                    # (e.g. expected sub-broker-minimum dust rejections —
-                    # see CLAUDE.md). Distinct from "failed".
+                    # (e.g. dust orders under the broker's minimum, which
+                    # are harmless). Distinct from "failed".
                     last_status = "partial"
                 else:
                     last_status = "success"
